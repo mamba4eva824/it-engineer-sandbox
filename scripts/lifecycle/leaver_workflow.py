@@ -18,9 +18,8 @@ When a user offboards, six things must happen, in security-critical order:
   6. DM the user's manager via Slack and post to #it-ops-audit for compliance.
 
 Deactivate-not-delete: deactivation is reversible (90-day window). Hard delete
-is a separate quarterly process out of scope for this workflow. Per ADR in
-okta_workato_zendesk_slack.md §3.4: 'Do not delete accounts — suspension
-preserves audit trails.'
+is a separate quarterly process out of scope for this workflow — suspension
+preserves audit trails.
 
 Trigger is CLI. In a production tenant this would be wired to an HRIS webhook
 (termination event); here the CLI is the interview-demoable equivalent of the
@@ -111,7 +110,7 @@ def okta_revoke_sessions(session, user_id: str, dry_run: bool) -> str:
         okta_client.api_url(f"/api/v1/users/{user_id}/sessions"), timeout=15
     )
     if resp.status_code in (200, 204):
-        print(f"  Sessions revoked.")
+        print("  Sessions revoked.")
         return "revoked"
     if resp.status_code in (403, 404):
         # 403: user already DEPROVISIONED so sessions are already invalid
@@ -136,7 +135,7 @@ def okta_deactivate_user(session, user_id: str, dry_run: bool) -> str:
         timeout=30,
     )
     if resp.status_code in (200, 204):
-        print(f"  User deactivated (status -> DEPROVISIONED). SCIM DELETE cascade triggered.")
+        print("  User deactivated (status -> DEPROVISIONED). SCIM DELETE cascade triggered.")
         return "deactivated"
     print(f"  FAILED deactivate: HTTP {resp.status_code} {resp.text[:200]}")
     sys.exit(4)
@@ -189,7 +188,7 @@ def gws_suspend_user(service, email: str, dry_run: bool) -> str:
             userKey=email,
             body={"suspended": True, "suspensionReason": "USER_DEACTIVATED_VIA_LEAVER"},
         ).execute()
-    except HttpError as e:
+    except HttpError:
         # suspensionReason isn't always honored on Cloud Identity Free; retry without it
         try:
             service.users().update(userKey=email, body={"suspended": True}).execute()
@@ -316,7 +315,7 @@ def main():
     # --- Step 2: Revoke sessions -----------------------------------------
     print("Step 2: Okta — revoke active sessions (security-critical, must precede deactivate)")
     if already_deprovisioned:
-        print(f"  Skipped: user is already DEPROVISIONED (idempotent re-run).")
+        print("  Skipped: user is already DEPROVISIONED (idempotent re-run).")
         sessions_result = "already_inactive"
     else:
         sessions_result = okta_revoke_sessions(okta_session, args.okta_user_id, args.dry_run)
@@ -325,7 +324,7 @@ def main():
     # --- Step 3: Deactivate user -----------------------------------------
     print("Step 3: Okta — deactivate user (triggers SCIM DELETE cascade)")
     if already_deprovisioned:
-        print(f"  Skipped: user is already DEPROVISIONED.")
+        print("  Skipped: user is already DEPROVISIONED.")
         deactivate_result = "already_deactivated"
     else:
         deactivate_result = okta_deactivate_user(okta_session, args.okta_user_id, args.dry_run)
@@ -365,14 +364,14 @@ def main():
     # --- Step 5: Slack auto-deactivation note ----------------------------
     print("Step 5: Slack — auto-deactivation via SCIM cascade")
     if already_deprovisioned:
-        print(f"  Already cascaded on a previous run.")
+        print("  Already cascaded on a previous run.")
     elif args.dry_run:
         print(f"  [DRY RUN] Slack would auto-deactivate {user_login} via SCIM "
               f"once Step 3 lands (verifiable in audit log).")
     else:
-        print(f"  No code in this script — Okta's SCIM client to Slack will fire DELETE")
+        print("  No code in this script — Okta's SCIM client to Slack will fire DELETE")
         print(f"  for {user_login} within ~30-60s. Verify with:")
-        print(f"    python scripts/slack/audit_log_query.py --action user_deactivated --since 5m")
+        print("    python scripts/slack/audit_log_query.py --action user_deactivated --since 5m")
     print()
 
     # --- Step 6: Zendesk (deferred stub) ---------------------------------
@@ -390,13 +389,13 @@ def main():
     if args.skip_slack:
         print("Steps 7a/7b: Slack notifications — skipped (--skip-slack).")
     else:
-        slack_session = slack_client.get_session()
+        slack_session = None if args.dry_run else slack_client.get_session()
         print("Step 7a: Slack — DM the manager")
         if not manager_email:
             print(f"  Skipped: profile.managerEmail is empty for {user_login}.")
             dm_result = {"skipped": True, "reason": "managerEmail_unset"}
         elif manager_email.lower() == user_login.lower():
-            print(f"  Skipped: manager email == user email (self-loop).")
+            print("  Skipped: manager email == user email (self-loop).")
             dm_result = {"skipped": True, "reason": "self_loop"}
         else:
             dm_result = slack_dm_manager_offboarding(
@@ -405,7 +404,7 @@ def main():
         print()
 
         print(f"Step 7b: Slack — post to #{AUDIT_CHANNEL_NAME}")
-        bot_session = slack_post.bot_session_if_configured()
+        bot_session = None if args.dry_run else slack_post.bot_session_if_configured()
         if bot_session is not None:
             print("  Using SLACK_BOT_TOKEN for audit post (workspace-scoped identity).")
         audit_result = slack_post_audit(
@@ -456,10 +455,10 @@ def main():
     print(f"  Department: {department}")
     if not args.dry_run and not already_deprovisioned:
         print(f"  Okta status: DEPROVISIONED  |  GWS: {gws_result}  |  Slack: SCIM cascade")
-        print(f"  Verify Slack with:")
-        print(f"    python scripts/slack/audit_log_query.py --action user_deactivated --since 5m")
+        print("  Verify Slack with:")
+        print("    python scripts/slack/audit_log_query.py --action user_deactivated --since 5m")
     elif already_deprovisioned:
-        print(f"  No-op (user already DEPROVISIONED on a previous run).")
+        print("  No-op (user already DEPROVISIONED on a previous run).")
     print("=" * 60)
 
 

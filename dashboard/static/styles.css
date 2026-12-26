@@ -30,6 +30,16 @@ header {
   background: var(--surface);
 }
 
+.header-row {
+  max-width: 1400px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
 header h1 {
   margin: 0;
   font-size: 1.5rem;
@@ -40,6 +50,25 @@ header h1 {
   margin: 0.25rem 0 0;
   color: var(--muted);
   font-size: 0.9rem;
+}
+
+.nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.5rem 0.95rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  text-decoration: none;
+  font-size: 0.875rem;
+  font-weight: 500;
+  background: var(--bg);
+  transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.nav-link:hover {
+  border-color: var(--accent);
+  color: #93c5fd;
 }
 
 main {
@@ -67,6 +96,11 @@ section h2 {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 1rem;
+}
+
+.card-grid > .loading,
+.card-grid > .empty {
+  grid-column: 1 / -1;
 }
 
 .license-card {
@@ -141,6 +175,10 @@ section h2 {
   margin: 0;
 }
 
+.card-detail + .card-detail {
+  margin-top: 0.25rem;
+}
+
 .card-error {
   font-size: 0.85rem;
   color: #fca5a5;
@@ -176,20 +214,37 @@ th {
   background: rgba(0, 0, 0, 0.2);
   color: var(--muted);
   font-weight: 500;
-  cursor: pointer;
   user-select: none;
   white-space: nowrap;
 }
 
-th:hover {
+th[data-sort] {
+  cursor: pointer;
+}
+
+th[data-sort]:hover,
+th[data-sort]:focus-visible {
   color: var(--text);
+  outline: none;
+}
+
+th[aria-sort="ascending"]::after {
+  content: " ▲";
+  font-size: 0.65rem;
+  color: var(--accent);
+}
+
+th[aria-sort="descending"]::after {
+  content: " ▼";
+  font-size: 0.65rem;
+  color: var(--accent);
 }
 
 tbody tr:last-child td {
   border-bottom: none;
 }
 
-tbody tr:hover {
+tbody tr:not(:has(.empty, .loading)):hover {
   background: rgba(59, 130, 246, 0.06);
 }
 
@@ -253,8 +308,13 @@ footer {
   cursor: pointer;
 }
 
-#refresh-btn:hover {
+#refresh-btn:hover:not(:disabled) {
   filter: brightness(1.1);
+}
+
+#refresh-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 #refresh-status {

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 import os
 
-from dashboard.collectors._imports import load_script_module
 from dashboard.collectors._utils import (
     LICENSE_STATUSES,
     OFFBOARDING_STATUSES,
@@ -15,8 +15,7 @@ from dashboard.collectors._utils import (
     normalize_okta_user,
     today_pt,
 )
-
-_okta = load_script_module("scripts/okta/_client.py", "dashboard_okta_client")
+from scripts.okta import _client as _okta
 
 
 def _okta_session():
@@ -25,8 +24,8 @@ def _okta_session():
     try:
         session, _ = _okta.get_session()
         return session
-    except SystemExit as exc:
-        raise CollectorError("Okta credentials incomplete in .env") from exc
+    except (_okta.OktaAuthError, SystemExit) as exc:
+        raise CollectorError(str(exc) or "Okta credentials incomplete in .env") from exc
 
 
 def _search_users(session, search: str) -> list[dict]:
@@ -44,74 +43,69 @@ def _status_search(statuses: tuple[str, ...]) -> str:
     return " or ".join(parts)
 
 
-def collect_okta_license(purchased: int) -> dict:
+def collect_okta_license(purchased: int, label: str = "Okta") -> dict:
     try:
-        session = _okta_session()
-        search = _status_search(LICENSE_STATUSES)
-        users = _search_users(session, search)
-        used = len(users)
-        return build_license_card("okta", "Okta", used, purchased)
+        with _okta_session() as session:
+            users = _search_users(session, _status_search(LICENSE_STATUSES))
+        return build_license_card("okta", label, len(users), purchased)
     except CollectorError as exc:
-        return build_license_card("okta", "Okta", None, purchased, error=str(exc))
+        return build_license_card("okta", label, None, purchased, error=str(exc))
     except Exception as exc:
-        return build_license_card("okta", "Okta", None, purchased, error=f"Okta API error: {exc}")
+        return build_license_card("okta", label, None, purchased, error=f"Okta API error: {exc}")
+
+
+def _collect_pipeline(
+    statuses: tuple[str, ...],
+    date_field: str,
+    days_key: str,
+    badge_fn: Callable[[dict, int], str | None],
+) -> dict:
+    ref = today_pt()
+    try:
+        with _okta_session() as session:
+            raw = _search_users(session, _status_search(statuses))
+        users = []
+        for user in raw:
+            normalized = normalize_okta_user(user)
+            if normalized["status"] not in statuses:
+                continue
+            raw_date = normalized.get(date_field)
+            if not raw_date:
+                continue
+            try:
+                days = days_until(raw_date, ref)
+            except ValueError:
+                continue
+            users.append({**normalized, days_key: days, "badge": badge_fn(normalized, days)})
+        users.sort(key=lambda u: u[date_field])
+        return {"users": users, "count": len(users)}
+    except CollectorError as exc:
+        return {"users": [], "count": 0, "error": str(exc)}
+    except Exception as exc:
+        return {"users": [], "count": 0, "error": f"Okta API error: {exc}"}
 
 
 def collect_onboarding_pipeline() -> dict:
-    ref = today_pt()
-    try:
-        session = _okta_session()
-        search = _status_search(ONBOARDING_STATUSES)
-        raw = _search_users(session, search)
-        users = []
-        for user in raw:
-            normalized = normalize_okta_user(user)
-            if normalized["status"] not in ONBOARDING_STATUSES:
-                continue
-            start_date = normalized.get("startDate")
-            if not start_date:
-                continue
-            days = days_until(start_date, ref)
-            badge = None
-            if normalized["status"] == "STAGED" and days < 0:
-                badge = "missed_activation"
-            users.append({**normalized, "daysUntilStart": days, "badge": badge})
-        users.sort(key=lambda u: u["startDate"])
-        return {"users": users, "count": len(users)}
-    except CollectorError as exc:
-        return {"users": [], "count": 0, "error": str(exc)}
-    except Exception as exc:
-        return {"users": [], "count": 0, "error": f"Okta API error: {exc}"}
+    return _collect_pipeline(
+        ONBOARDING_STATUSES,
+        "startDate",
+        "daysUntilStart",
+        lambda u, days: "missed_activation" if u["status"] == "STAGED" and days < 0 else None,
+    )
 
 
 def collect_offboarding_pipeline() -> dict:
-    ref = today_pt()
-    try:
-        session = _okta_session()
-        search = _status_search(OFFBOARDING_STATUSES)
-        raw = _search_users(session, search)
-        users = []
-        for user in raw:
-            normalized = normalize_okta_user(user)
-            if normalized["status"] not in OFFBOARDING_STATUSES:
-                continue
-            end_date = normalized.get("endDate")
-            if not end_date:
-                continue
-            days = days_until(end_date, ref)
-            badge = "due_today_or_overdue" if days <= 0 else None
-            users.append({**normalized, "daysUntilEnd": days, "badge": badge})
-        users.sort(key=lambda u: u["endDate"])
-        return {"users": users, "count": len(users)}
-    except CollectorError as exc:
-        return {"users": [], "count": 0, "error": str(exc)}
-    except Exception as exc:
-        return {"users": [], "count": 0, "error": f"Okta API error: {exc}"}
+    return _collect_pipeline(
+        OFFBOARDING_STATUSES,
+        "endDate",
+        "daysUntilEnd",
+        lambda _u, days: "due_today_or_overdue" if days <= 0 else None,
+    )
 
 
 def okta_health() -> str:
     try:
-        _okta_session()
-        return "ok"
+        with _okta_session():
+            return "ok"
     except Exception:
         return "error"

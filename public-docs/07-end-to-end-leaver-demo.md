@@ -15,7 +15,7 @@ This CLI covers the SCIM half of offboarding (Okta, Slack, GWS). It does not inv
 
 ## Purpose
 
-Phase 3.4 of the JML roadmap (`okta_workato_zendesk_slack.md`) specifies the Leaver flow with security-critical ordering: revoke sessions before deactivating, then let SCIM cascade downstream. This script productizes that — what was an ad-hoc 3-line `POST /lifecycle/deactivate` call earlier in the project (used to retire `test-jml-01@ohmgym.com`) is now a structured CLI with idempotency, audit logging, and graceful handling of every edge case the sandbox actually exhibits.
+Phase 3.4 of the JML roadmap specifies the Leaver flow with security-critical ordering: revoke sessions before deactivating, then let SCIM cascade downstream. This script productizes that — what was an ad-hoc 3-line `POST /lifecycle/deactivate` call earlier in the project (used to retire `test-jml-01@ohmgym.com`) is now a structured CLI with idempotency, audit logging, and graceful handling of every edge case the sandbox actually exhibits.
 
 Three things this doc proves:
 

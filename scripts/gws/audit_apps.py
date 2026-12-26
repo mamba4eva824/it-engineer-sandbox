@@ -26,7 +26,6 @@ Usage:
 """
 
 import argparse
-import json
 import os
 import sys
 from collections import defaultdict
@@ -50,7 +49,7 @@ CUSTOMER_ID = os.getenv("GWS_CUSTOMER_ID", "my_customer")
 
 SCOPES = [
     "https://www.googleapis.com/auth/admin.directory.user.security",
-    "https://www.googleapis.com/auth/admin.directory.user",
+    "https://www.googleapis.com/auth/admin.directory.user.readonly",
 ]
 
 # Risk tiering by scope substring match. Most-sensitive match wins.
@@ -256,7 +255,7 @@ def print_summary(apps, risk_filter=None):
 
 
 def generate_report(apps, users):
-    """Markdown report for docs/reports/."""
+    """Markdown report for public-docs/reports/."""
     timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     by_risk = defaultdict(list)
     for a in apps:
@@ -319,7 +318,7 @@ def main():
         default=os.getenv("GWS_ADMIN_EMAIL"),
         help="Admin email to impersonate (default: GWS_ADMIN_EMAIL)",
     )
-    parser.add_argument("--report", action="store_true", help="Write markdown report to docs/reports/")
+    parser.add_argument("--report", action="store_true", help="Write markdown report to public-docs/reports/")
     parser.add_argument("--risk", choices=["HIGH", "MEDIUM", "LOW"], help="Filter stdout output to a single tier")
     parser.add_argument("--revoke-client", help="Revoke this OAuth client_id across all users (destructive)")
     parser.add_argument("--dry-run", action="store_true", help="With --revoke-client, preview without revoking")
@@ -329,7 +328,7 @@ def main():
         print("ERROR: --admin-email or GWS_ADMIN_EMAIL required")
         sys.exit(1)
 
-    print(f"Third-Party App Governance Audit")
+    print("Third-Party App Governance Audit")
     print(f"Admin: {args.admin_email}")
 
     service = get_directory_service(args.admin_email)
@@ -340,13 +339,14 @@ def main():
     print(f"  Found {len(users)} users\n")
 
     if args.revoke_client:
-        confirm = input(
-            f"About to revoke OAuth client '{args.revoke_client}' for {len(users)} users. "
-            f"Type 'REVOKE' to continue: "
-        )
-        if confirm != "REVOKE":
-            print("Aborted.")
-            sys.exit(0)
+        if not args.dry_run:
+            confirm = input(
+                f"About to revoke OAuth client '{args.revoke_client}' for {len(users)} users. "
+                f"Type 'REVOKE' to continue: "
+            )
+            if confirm != "REVOKE":
+                print("Aborted.")
+                sys.exit(0)
         revoked, failed = revoke_app_tenant_wide(service, users, args.revoke_client, args.dry_run)
         print(f"\nRevoked: {revoked}, Failed: {failed}")
         return
@@ -358,7 +358,7 @@ def main():
 
     if args.report:
         report = generate_report(apps, users)
-        report_dir = Path(__file__).parent.parent.parent / "docs" / "reports"
+        report_dir = Path(__file__).parent.parent.parent / "public-docs" / "reports"
         report_dir.mkdir(parents=True, exist_ok=True)
         date_str = datetime.now().strftime("%Y-%m-%d")
         report_path = report_dir / f"app-governance-{date_str}.md"

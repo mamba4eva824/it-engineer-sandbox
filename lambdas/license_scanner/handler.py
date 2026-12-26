@@ -4,11 +4,11 @@ Invoked by EventBridge on leaver.completed (or directly / via scan_cli).
 Error handling is a first-class contract (ADR-010 / ADR-011):
 
   1. Validate the event. Invalid payload → error_class=infra, raise.
-  2. GetItem(run_date, user_id) for ticket reuse.
+  2. GetItem(run_date, user_id) for ticket reuse (wrapped for infra errors).
   3. Scan enabled apps independently (one exception cannot skip the others).
-  4. Always PutItem findings (best-effort persist before any raise).
+  4. Always PutItem findings (sparse GSI: omit jira_issue_key until assigned).
   5. Ticket when any enabled app is active OR error; reuse existing issue.
-  6. Slack #leaver-it-ops on every run; Slack failure does not raise.
+  6. Slack #leaver-it-ops on every run; Slack failure never raises.
   7. Raise only on infra, JSM create failure after persist, or all connectors failed.
 
 dry_run: run connectors and return the plan; skip JSM, DynamoDB, and Slack.
@@ -26,15 +26,17 @@ from pathlib import Path
 from typing import Any
 
 import boto3
-import requests
 
 _HERE = Path(__file__).resolve().parent
 _SCRIPTS_LICENSES = _HERE.parent.parent / "scripts" / "licenses"
+_SHARED = _HERE.parent / "_shared"
 if _SCRIPTS_LICENSES.is_dir():
     sys.path.insert(0, str(_SCRIPTS_LICENSES))
+if _SHARED.is_dir():
+    sys.path.insert(0, str(_SHARED))
 
-from github_client import scan_github  # noqa: E402
-from jira_client import (  # noqa: E402
+from github_client import scan_github
+from jira_client import (
     add_comment,
     adf_doc,
     create_issue,
@@ -42,7 +44,8 @@ from jira_client import (  # noqa: E402
     search_issues,
     update_issue,
 )
-from linear_client import DEFAULT_ORG_UUID, scan_linear  # noqa: E402
+from linear_client import DEFAULT_ORG_UUID, scan_linear
+from slack_util import post_slack, resolve_or_create_channel
 
 SECRETS_REGION = os.environ.get("SECRETS_REGION", "us-west-1")
 SLACK_BOT_TOKEN_SECRET_NAME = os.environ["SLACK_BOT_TOKEN_SECRET_NAME"]
@@ -61,12 +64,50 @@ SLACK_TEAM_ID = os.environ.get("SLACK_TEAM_ID", "")
 LEAVER_CHANNEL_NAME = os.environ.get("LEAVER_CHANNEL_NAME", "leaver-it-ops")
 LINEAR_ORG_UUID = os.environ.get("LINEAR_ORG_UUID", DEFAULT_ORG_UUID)
 
-CF_REQUEST_TYPE = "customfield_10010"
-CF_LEAVER_EMAIL = "customfield_10138"
-CF_OKTA_USER_ID = "customfield_10139"
-CF_OFFBOARDING_RUN_ID = "customfield_10140"
-CF_APPS = "customfield_10141"
-CF_NOTES = "customfield_10142"
+_DEFAULT_FIELD_IDS = {
+    "request_type": "customfield_10010",
+    "leaver_email": "customfield_10138",
+    "okta_user_id": "customfield_10139",
+    "offboarding_run_id": "customfield_10140",
+    "apps_requiring_action": "customfield_10141",
+    "hold_exception_notes": "customfield_10142",
+}
+
+
+def _load_field_ids() -> dict[str, str]:
+    ids = dict(_DEFAULT_FIELD_IDS)
+    candidates = [
+        _HERE / "config" / "jira" / "field-mapping.json",
+        _HERE.parent.parent / "config" / "jira" / "field-mapping.json",
+    ]
+    for path in candidates:
+        if path.is_file():
+            mapping = json.loads(path.read_text(encoding="utf-8"))
+            sys_fields = mapping.get("systemFields") or {}
+            if sys_fields.get("requestType"):
+                ids["request_type"] = sys_fields["requestType"]
+            reclaim_fields = mapping.get("reclaimFields") or {}
+            for key in (
+                "leaver_email",
+                "okta_user_id",
+                "offboarding_run_id",
+                "apps_requiring_action",
+                "hold_exception_notes",
+            ):
+                jira_id = (reclaim_fields.get(key) or {}).get("jira_id")
+                if jira_id:
+                    ids[key] = jira_id
+            break
+    return ids
+
+
+_FIELD_IDS = _load_field_ids()
+CF_REQUEST_TYPE = _FIELD_IDS["request_type"]
+CF_LEAVER_EMAIL = _FIELD_IDS["leaver_email"]
+CF_OKTA_USER_ID = _FIELD_IDS["okta_user_id"]
+CF_OFFBOARDING_RUN_ID = _FIELD_IDS["offboarding_run_id"]
+CF_APPS = _FIELD_IDS["apps_requiring_action"]
+CF_NOTES = _FIELD_IDS["hold_exception_notes"]
 
 _secrets_client = boto3.client("secretsmanager", region_name=SECRETS_REGION)
 _dynamodb = boto3.resource("dynamodb", region_name=SECRETS_REGION)
@@ -90,7 +131,7 @@ def _load_apps_config() -> dict[str, Any]:
     ]
     for path in candidates:
         if path.is_file():
-            return json.loads(path.read_text())
+            return json.loads(path.read_text(encoding="utf-8"))
     raise FileNotFoundError("config/licenses/apps.json not found")
 
 
@@ -128,8 +169,6 @@ def _validate_payload(detail: dict[str, Any]) -> dict[str, str]:
         "run_id": str(detail["run_id"]).strip(),
         "run_date": str(detail["run_date"]).strip(),
         "github_username": github_username,
-        # Optional: absent on payloads from before this field existed (or
-        # hand-built dry-run/CLI events) — never required.
         "first_name": str(detail.get("first_name") or "").strip(),
         "last_name": str(detail.get("last_name") or "").strip(),
     }
@@ -184,17 +223,6 @@ def scan_enabled_apps(payload: dict[str, str], apps_config: dict[str, Any]) -> l
         try:
             result = _scan_one(app_key, spec, payload)
         except Exception as exc:
-            _log({
-                "event": "connector_error",
-                "app": app_key,
-                "okta_id": payload.get("okta_id"),
-                "login": payload.get("user_email"),
-                "run_id": payload.get("run_id"),
-                "run_date": payload.get("run_date"),
-                "error_class": "retryable",
-                "retryable": True,
-                "error": str(exc)[:500],
-            })
             result = {
                 "app": app_key,
                 "status": "error",
@@ -351,14 +379,21 @@ def _reuse_or_create_ticket(
             f"Re-scan {payload['run_date']}: active={active_app_keys(findings) or ['none']}. "
             f"{error_notes(findings) or 'No connector errors.'}"
         )
-        add_comment(
+        c_status, c_body = add_comment(
             cloud_id=JIRA_CLOUD_ID,
             auth_email=JIRA_EMAIL,
             token=_JIRA_API_TOKEN,
             issue_key=existing_key,
             text=comment,
         )
-        update_issue(
+        if c_status not in (200, 201):
+            _log({
+                "event": "jira_comment_failed",
+                "issue_key": existing_key,
+                "http_status": c_status,
+                "error": str(c_body)[:500],
+            })
+        u_status = update_issue(
             cloud_id=JIRA_CLOUD_ID,
             auth_email=JIRA_EMAIL,
             token=_JIRA_API_TOKEN,
@@ -368,6 +403,12 @@ def _reuse_or_create_ticket(
                 CF_NOTES: error_notes(findings),
             },
         )
+        if u_status not in (200, 204):
+            _log({
+                "event": "jira_update_failed",
+                "issue_key": existing_key,
+                "http_status": u_status,
+            })
         return existing_key, False
 
     status, issues = search_issues(
@@ -376,7 +417,14 @@ def _reuse_or_create_ticket(
         token=_JIRA_API_TOKEN,
         jql=_jql_guard(payload["user_email"], payload["run_id"]),
     )
-    if status == 200 and issues:
+    if status != 200:
+        _log({
+            "event": "jira_search_failed",
+            "login": payload["user_email"],
+            "run_id": payload["run_id"],
+            "http_status": status,
+        })
+    elif issues:
         key = issues[0].get("key")
         if key:
             return _reuse_or_create_ticket(payload, findings, key)
@@ -402,57 +450,6 @@ def _reuse_or_create_ticket(
         "error": str(body)[:500],
     })
     raise RuntimeError(f"JSM create failed HTTP {http_status}")
-
-
-def _post_slack(channel_id: str, text: str, blocks: list) -> tuple[bool, str]:
-    resp = requests.post(
-        "https://slack.com/api/chat.postMessage",
-        headers={
-            "Authorization": f"Bearer {_SLACK_BOT_TOKEN}",
-            "Content-Type": "application/json; charset=utf-8",
-        },
-        json={"channel": channel_id, "text": text, "blocks": blocks},
-        timeout=10,
-    )
-    body = resp.json()
-    if not body.get("ok"):
-        return False, body.get("error", "unknown")
-    return True, body.get("ts", "")
-
-
-def _resolve_or_create_channel(name: str) -> tuple[bool, str]:
-    if not SLACK_TEAM_ID:
-        return False, "missing_team_id_env"
-    headers = {"Authorization": f"Bearer {_SLACK_BOT_TOKEN}"}
-    create_resp = requests.post(
-        "https://slack.com/api/conversations.create",
-        headers={**headers, "Content-Type": "application/json; charset=utf-8"},
-        json={"name": name, "is_private": False, "team_id": SLACK_TEAM_ID},
-        timeout=10,
-    ).json()
-    if create_resp.get("ok"):
-        return True, create_resp["channel"]["id"]
-    if create_resp.get("error") not in ("name_taken", "channel_name_already_taken"):
-        return False, create_resp.get("error", "create_failed")
-    cursor = ""
-    while True:
-        params = {"limit": "200", "types": "public_channel", "team_id": SLACK_TEAM_ID}
-        if cursor:
-            params["cursor"] = cursor
-        list_resp = requests.get(
-            "https://slack.com/api/conversations.list",
-            headers=headers,
-            params=params,
-            timeout=15,
-        ).json()
-        if not list_resp.get("ok"):
-            return False, list_resp.get("error", "list_failed")
-        for ch in list_resp.get("channels", []):
-            if ch.get("name") == name:
-                return True, ch["id"]
-        cursor = list_resp.get("response_metadata", {}).get("next_cursor", "")
-        if not cursor:
-            return False, "channel_not_found"
 
 
 def _slack_summary(
@@ -515,10 +512,10 @@ def _slack_summary(
             }],
         },
     ]
-    ok, channel_id = _resolve_or_create_channel(LEAVER_CHANNEL_NAME)
+    ok, channel_id = resolve_or_create_channel(_SLACK_BOT_TOKEN, LEAVER_CHANNEL_NAME, SLACK_TEAM_ID)
     if not ok:
         return {"posted": False, "reason": f"channel:{channel_id}"}
-    posted, detail = _post_slack(channel_id, text, blocks)
+    posted, detail = post_slack(_SLACK_BOT_TOKEN, channel_id, text, blocks)
     if posted:
         return {"posted": True, "channel": channel_id, "ts": detail}
     return {"posted": False, "reason": f"post:{detail}"}
@@ -526,6 +523,8 @@ def _slack_summary(
 
 def _base_item(payload: dict[str, str], findings: list[dict[str, Any]]) -> dict[str, Any]:
     now_utc = datetime.now(timezone.utc).replace(microsecond=0).isoformat()
+    # Sparse GSI: omit jira_issue_key until a ticket is assigned because
+    # DynamoDB forbids empty strings in GSI key attributes.
     return {
         "run_date": payload["run_date"],
         "user_id": payload["okta_id"],
@@ -534,7 +533,6 @@ def _base_item(payload: dict[str, str], findings: list[dict[str, Any]]) -> dict[
         "first_name": payload.get("first_name") or "",
         "last_name": payload.get("last_name") or "",
         "apps": findings,
-        "jira_issue_key": "",
         "status": "",
         "correlation_id": f"OFFBOARD-{payload['run_id']}",
         "error_class": None,
@@ -562,16 +560,12 @@ def lambda_handler(event, context):  # noqa: ARG001
     apps_config = _load_apps_config()
     findings = scan_enabled_apps(payload, apps_config)
     row_status, row_error_class = compute_row_status(findings)
-    existing = None if dry_run else _get_existing(payload["run_date"], payload["okta_id"])
-    existing_key = (existing or {}).get("jira_issue_key") or None
-    if existing_key == "":
-        existing_key = None
-
+    existing = None
+    existing_key = None
     item = _base_item(payload, findings)
     item["status"] = row_status
     item["error_class"] = row_error_class
     ticket_wanted = needs_ticket(findings)
-    issue_key = existing_key
     jsm_failed = False
     persist_failed = False
     extra_error = None
@@ -595,6 +589,10 @@ def lambda_handler(event, context):  # noqa: ARG001
         return plan
 
     try:
+        existing = _get_existing(payload["run_date"], payload["okta_id"])
+        existing_key = (existing or {}).get("jira_issue_key") or None
+        if existing_key:
+            item["jira_issue_key"] = existing_key
         persist_findings(item)
     except Exception as exc:
         persist_failed = True
@@ -612,13 +610,15 @@ def lambda_handler(event, context):  # noqa: ARG001
             "apps": findings,
         })
 
+    issue_key = existing_key
     if ticket_wanted and not persist_failed:
         try:
             issue_key, _created = _reuse_or_create_ticket(payload, findings, existing_key)
-            item["jira_issue_key"] = issue_key or ""
-            item["correlation_id"] = f"JIRA-{issue_key}" if issue_key else item["correlation_id"]
-            if row_status == "error" and row_error_class == "all_connectors_failed":
-                item["error_class"] = "all_connectors_failed"
+            if issue_key:
+                item["jira_issue_key"] = issue_key
+                item["correlation_id"] = f"JIRA-{issue_key}"
+            else:
+                item.pop("jira_issue_key", None)
             persist_findings(item)
         except Exception as exc:
             jsm_failed = True
@@ -648,13 +648,13 @@ def lambda_handler(event, context):  # noqa: ARG001
 
     should_raise = persist_failed or jsm_failed or row_error_class == "all_connectors_failed"
     if should_raise:
-        error_class = "infra" if persist_failed else (
-            "work_queue" if jsm_failed else "all_connectors_failed"
-        )
-        result["event"] = "license_scan_failed"
-        result["error_class"] = error_class
-        _log(result)
-        raise RuntimeError(f"license_scan_failed:{error_class}")
+        _log({
+            **result,
+            "event": "license_scan_failed",
+            "retryable": True,
+            "error": extra_error or row_error_class,
+        })
+        raise RuntimeError(f"license_scan_failed:{row_error_class or 'infra'}")
 
     _log(result)
     return result

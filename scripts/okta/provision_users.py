@@ -19,6 +19,7 @@ Usage:
 
 import argparse
 import json
+import os
 import secrets
 import string
 import sys
@@ -195,10 +196,10 @@ def main():
         LOGS_DIR.mkdir(exist_ok=True)
         timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         creds_path = LOGS_DIR / f"okta-seed-credentials-{timestamp}.json"
-        with open(creds_path, "w") as f:
+        fd = os.open(creds_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
             json.dump(created, f, indent=2)
-        creds_path.chmod(0o600)
-        print(f"\nCredentials written to {creds_path.relative_to(REPO_ROOT)}")
+        print(f"\nCredentials written to {creds_path.relative_to(REPO_ROOT)} (mode 600)")
 
     print(f"\n{'=' * 50}")
     print("OKTA SEED PROVISIONING COMPLETE")

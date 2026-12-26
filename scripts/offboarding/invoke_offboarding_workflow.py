@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 import time
 from datetime import datetime, timedelta, timezone
 
 import boto3
+from botocore.exceptions import ClientError
 
 LAMBDA_NAME = "ohmgym-offboarding-workflow"
 LOG_GROUP = "/aws/lambda/ohmgym-offboarding-workflow"
@@ -43,15 +43,24 @@ def _tail_logs(client, seconds: int = 60) -> None:
     print(f"--- Tailing {LOG_GROUP} for {seconds}s ---")
     seen: set[str] = set()
     while datetime.now(timezone.utc) < end:
-        resp = client.filter_log_events(
-            logGroupName=LOG_GROUP,
-            startTime=int(start.timestamp() * 1000),
-            limit=50,
-        )
+        try:
+            resp = client.filter_log_events(
+                logGroupName=LOG_GROUP,
+                startTime=int(start.timestamp() * 1000),
+                limit=50,
+            )
+        except ClientError as exc:
+            if exc.response.get("Error", {}).get("Code") == "ResourceNotFoundException":
+                print(f"  (log group {LOG_GROUP} not created yet; waiting...)")
+                time.sleep(2)
+                continue
+            raise
         for ev in resp.get("events", []):
+            ev_id = ev.get("eventId")
             msg = ev.get("message", "").strip()
-            if msg and msg not in seen:
-                seen.add(msg)
+            key = ev_id or msg
+            if msg and key not in seen:
+                seen.add(key)
                 print(msg)
         time.sleep(2)
 

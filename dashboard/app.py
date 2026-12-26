@@ -4,19 +4,27 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from dotenv import load_dotenv
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
+# Import config first so .env is loaded before collectors initialize.
+from dashboard.config import REPO_ROOT
 from dashboard.collectors import licenses, okta
 
-REPO_ROOT = Path(__file__).parent.parent
-STATIC_DIR = Path(__file__).parent / "static"
-
-load_dotenv(REPO_ROOT / ".env")
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+ARCHITECTURE_HTML = REPO_ROOT / "public-docs" / "visualizations" / "grc-jml-audit-architecture.html"
 
 app = FastAPI(title="SaaS License Dashboard", version="1.0.0")
+
+
+@app.middleware("http")
+async def add_no_store_header(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
 
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -24,6 +32,11 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 @app.get("/")
 def index():
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/architecture")
+def architecture():
+    return FileResponse(ARCHITECTURE_HTML)
 
 
 @app.get("/api/licenses")
@@ -43,4 +56,5 @@ def api_pipeline_offboarding():
 
 @app.get("/api/health")
 def api_health():
-    return licenses.collect_health()
+    result = licenses.collect_health()
+    return JSONResponse(content=result, status_code=200 if result["ok"] else 503)

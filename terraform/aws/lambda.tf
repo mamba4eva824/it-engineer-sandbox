@@ -3,7 +3,7 @@
 # Source code lives at lambdas/okta_activation_handler/. Run build.sh once
 # manually (or before each apply if handler.py changed) to produce the zip:
 #   bash lambdas/okta_activation_handler/build.sh
-# The archive_file data source then hashes that zip; source_code_hash on the
+# The local_file data source then hashes that zip; source_code_hash on the
 # function detects code changes and triggers a re-deploy on the next apply.
 #
 # CloudWatch log group is declared explicitly (rather than letting Lambda
@@ -34,7 +34,7 @@ resource "aws_lambda_function" "okta_activation_handler" {
   handler       = "handler.lambda_handler"
   runtime       = "python3.12"
   architectures = ["x86_64"]
-  timeout       = 10
+  timeout       = 30
   memory_size   = 256
 
   filename         = local.lambda_zip_path

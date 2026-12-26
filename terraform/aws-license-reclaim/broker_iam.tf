@@ -35,12 +35,9 @@ data "aws_iam_policy_document" "broker_secrets" {
     resources = concat(
       [
         aws_secretsmanager_secret.broker_webhook.arn,
-        "${aws_secretsmanager_secret.broker_webhook.arn}-*",
         aws_secretsmanager_secret.read["jira-read"].arn,
-        "${aws_secretsmanager_secret.read["jira-read"].arn}-*",
       ],
       [for k in ["github-write", "linear-write", "jira-write"] : aws_secretsmanager_secret.write[k].arn],
-      [for k in ["github-write", "linear-write", "jira-write"] : "${aws_secretsmanager_secret.write[k].arn}-*"],
     )
   }
 }

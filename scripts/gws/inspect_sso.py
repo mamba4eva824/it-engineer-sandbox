@@ -137,8 +137,6 @@ def print_profiles(profiles):
 
 def list_sso_assignments(ci):
     assignments = []
-    # Cloud Identity lists assignments under customer
-    parent = f"customers/{CUSTOMER_ID}"
     # The API expects the numeric customer id; if GWS_CUSTOMER_ID is "my_customer",
     # fall back to fetching it via Directory API.
     page_token = None
@@ -263,7 +261,7 @@ def main():
         print("ERROR: --admin-email or GWS_ADMIN_EMAIL required")
         sys.exit(1)
 
-    print(f"GWS SAML SSO Inspection")
+    print("GWS SAML SSO Inspection")
     print(f"Admin:       {args.admin_email}")
     print(f"Customer:    {CUSTOMER_ID}")
     print(f"Domain:      {GWS_DOMAIN}")
@@ -274,9 +272,9 @@ def main():
         profiles = list_sso_profiles(services["ci"])
     except HttpError as e:
         if e.resp.status == 403:
-            print(f"\nERROR: Cloud Identity scope not authorized. Add this scope in")
-            print(f"Admin Console → Security → API Controls → Domain-Wide Delegation:")
-            print(f"  https://www.googleapis.com/auth/cloud-identity.inboundsso.readonly")
+            print("\nERROR: Cloud Identity scope not authorized. Add this scope in")
+            print("Admin Console → Security → API Controls → Domain-Wide Delegation:")
+            print("  https://www.googleapis.com/auth/cloud-identity.inboundsso.readonly")
             sys.exit(1)
         raise
 

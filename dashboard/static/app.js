@@ -1,42 +1,61 @@
 const REFRESH_INTERVAL_MS = 60_000;
+const VALID_STATUSES = new Set(["ok", "warning", "critical", "error"]);
 
-let onboardingData = [];
-let offboardingData = [];
+let onboardingData = { users: [] };
+let offboardingData = { users: [] };
 let onboardingSort = { key: "startDate", asc: true };
 let offboardingSort = { key: "endDate", asc: true };
+let inFlight = false;
 
 function formatTimestamp(iso) {
   if (!iso) return "";
   const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
   return `Last updated: ${d.toLocaleString()}`;
 }
 
 function progressWidth(used, purchased) {
-  if (purchased == null || used == null || purchased === 0) return 0;
+  if (purchased == null || used == null || purchased <= 0) return 0;
   return Math.min(100, Math.round((used / purchased) * 100));
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 function renderLicenseCards(data) {
   const container = document.getElementById("license-cards");
   const ts = document.getElementById("licenses-timestamp");
 
+  if (data?.error && !data?.services?.length) {
+    container.innerHTML = `<p class="empty">${escapeHtml(data.error)}</p>`;
+    ts.textContent = "";
+    return;
+  }
+
   if (!data?.services?.length) {
     container.innerHTML = '<p class="empty">No license data available.</p>';
+    ts.textContent = "";
     return;
   }
 
   container.innerHTML = data.services
     .map((svc) => {
+      const statusClass = VALID_STATUSES.has(svc.status) ? svc.status : "error";
       const pct = progressWidth(svc.used, svc.purchased);
-      const available =
-        svc.available != null ? svc.available : svc.purchased == null ? "—" : "—";
-      const purchased = svc.purchased != null ? svc.purchased : "—";
-      const used = svc.used != null ? svc.used : "—";
+      const available = escapeHtml(svc.available ?? "—");
+      const purchased = escapeHtml(svc.purchased ?? "—");
+      const used = escapeHtml(svc.used ?? "—");
       const util =
-        svc.utilizationPct != null ? `${svc.utilizationPct}% utilized` : "";
+        svc.utilizationPct != null ? `${escapeHtml(svc.utilizationPct)}% utilized` : "";
 
       let body = "";
-      if (svc.status === "error") {
+      if (statusClass === "error") {
         body = `<p class="card-error">${escapeHtml(svc.detail || "API error")}</p>`;
       } else {
         body = `
@@ -56,8 +75,8 @@ function renderLicenseCards(data) {
       }
 
       return `
-        <article class="license-card status-${svc.status}">
-          <h3>${escapeHtml(svc.label)}</h3>
+        <article class="license-card status-${statusClass}">
+          <h3>${escapeHtml(svc.label || "Service")}</h3>
           ${body}
         </article>
       `;
@@ -67,16 +86,15 @@ function renderLicenseCards(data) {
   ts.textContent = formatTimestamp(data.generatedAt);
 }
 
-function escapeHtml(str) {
-  const div = document.createElement("div");
-  div.textContent = str;
-  return div.innerHTML;
-}
-
 function sortRows(rows, key, asc) {
   return [...rows].sort((a, b) => {
-    const av = a[key] ?? "";
-    const bv = b[key] ?? "";
+    const av = a[key];
+    const bv = b[key];
+    const aMissing = av == null || av === "";
+    const bMissing = bv == null || bv === "";
+    if (aMissing && bMissing) return 0;
+    if (aMissing) return 1;
+    if (bMissing) return -1;
     if (typeof av === "number" && typeof bv === "number") {
       return asc ? av - bv : bv - av;
     }
@@ -85,36 +103,62 @@ function sortRows(rows, key, asc) {
   });
 }
 
-function renderOnboardingTable() {
-  const tbody = document.querySelector("#onboarding-table tbody");
-  const errorEl = document.getElementById("onboarding-error");
+function updateSortHeaders(tableId, sortState) {
+  document.querySelectorAll(`#${tableId} th[data-sort]`).forEach((th) => {
+    if (th.dataset.sort === sortState.key) {
+      th.setAttribute("aria-sort", sortState.asc ? "ascending" : "descending");
+    } else {
+      th.setAttribute("aria-sort", "none");
+    }
+  });
+}
 
-  if (onboardingData.error) {
-    errorEl.textContent = onboardingData.error;
+function formatDaysLabel(days, pastSuffix) {
+  if (days == null) return "—";
+  if (days === 0) return "Today";
+  if (days < 0) return `${Math.abs(days)}d ${pastSuffix}`;
+  return `${days}d`;
+}
+
+function renderPipelineTable(cfg) {
+  const { tableId, errorId, data, sortState, colSpan, emptyText, rowHtml } = cfg;
+  const tbody = document.querySelector(`#${tableId} tbody`);
+  const errorEl = document.getElementById(errorId);
+
+  updateSortHeaders(tableId, sortState);
+
+  if (data.error) {
+    errorEl.textContent = data.error;
     errorEl.classList.remove("hidden");
   } else {
+    errorEl.textContent = "";
     errorEl.classList.add("hidden");
   }
 
-  const rows = sortRows(onboardingData.users || [], onboardingSort.key, onboardingSort.asc);
+  const rows = sortRows(data.users || [], sortState.key, sortState.asc);
 
   if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="7" class="empty">No users in onboarding pipeline.</td></tr>';
+    const msg = data.error ? "Unable to load pipeline." : emptyText;
+    tbody.innerHTML = `<tr><td colspan="${colSpan}" class="empty">${escapeHtml(msg)}</td></tr>`;
     return;
   }
 
-  tbody.innerHTML = rows
-    .map((u) => {
+  tbody.innerHTML = rows.map(rowHtml).join("");
+}
+
+function renderOnboardingTable() {
+  renderPipelineTable({
+    tableId: "onboarding-table",
+    errorId: "onboarding-error",
+    data: onboardingData,
+    sortState: onboardingSort,
+    colSpan: 7,
+    emptyText: "No users in onboarding pipeline.",
+    rowHtml: (u) => {
       const badge =
         u.badge === "missed_activation"
           ? ' <span class="badge badge-missed">Missed activation</span>'
           : "";
-      const days =
-        u.daysUntilStart != null
-          ? u.daysUntilStart < 0
-            ? `${Math.abs(u.daysUntilStart)}d ago`
-            : `${u.daysUntilStart}d`
-          : "—";
       return `<tr>
         <td>${escapeHtml(u.name || "—")}${badge}</td>
         <td>${escapeHtml(u.email || "—")}</td>
@@ -122,102 +166,124 @@ function renderOnboardingTable() {
         <td>${escapeHtml(u.roleTitle || "—")}</td>
         <td>${escapeHtml(u.status || "—")}</td>
         <td>${escapeHtml(u.startDate || "—")}</td>
-        <td>${days}</td>
+        <td>${escapeHtml(formatDaysLabel(u.daysUntilStart, "ago"))}</td>
       </tr>`;
-    })
-    .join("");
+    },
+  });
 }
 
 function renderOffboardingTable() {
-  const tbody = document.querySelector("#offboarding-table tbody");
-  const errorEl = document.getElementById("offboarding-error");
-
-  if (offboardingData.error) {
-    errorEl.textContent = offboardingData.error;
-    errorEl.classList.remove("hidden");
-  } else {
-    errorEl.classList.add("hidden");
-  }
-
-  const rows = sortRows(offboardingData.users || [], offboardingSort.key, offboardingSort.asc);
-
-  if (!rows.length) {
-    tbody.innerHTML = '<tr><td colspan="6" class="empty">No users scheduled for offboarding.</td></tr>';
-    return;
-  }
-
-  tbody.innerHTML = rows
-    .map((u) => {
+  renderPipelineTable({
+    tableId: "offboarding-table",
+    errorId: "offboarding-error",
+    data: offboardingData,
+    sortState: offboardingSort,
+    colSpan: 6,
+    emptyText: "No users scheduled for offboarding.",
+    rowHtml: (u) => {
       const badge =
         u.badge === "due_today_or_overdue"
           ? ' <span class="badge badge-due">Due today / overdue</span>'
           : "";
-      const days =
-        u.daysUntilEnd != null
-          ? u.daysUntilEnd <= 0
-            ? u.daysUntilEnd === 0
-              ? "Today"
-              : `${Math.abs(u.daysUntilEnd)}d overdue`
-            : `${u.daysUntilEnd}d`
-          : "—";
       return `<tr>
         <td>${escapeHtml(u.name || "—")}${badge}</td>
         <td>${escapeHtml(u.email || "—")}</td>
         <td>${escapeHtml(u.department || "—")}</td>
         <td>${escapeHtml(u.status || "—")}</td>
         <td>${escapeHtml(u.endDate || "—")}</td>
-        <td>${days}</td>
+        <td>${escapeHtml(formatDaysLabel(u.daysUntilEnd, "overdue"))}</td>
       </tr>`;
-    })
-    .join("");
+    },
+  });
 }
 
-function setupTableSort(tableId, dataKey, sortState, renderFn) {
+function setupTableSort(tableId, sortState, renderFn) {
+  const toggleSort = (th) => {
+    const key = th.dataset.sort;
+    if (sortState.key === key) {
+      sortState.asc = !sortState.asc;
+    } else {
+      sortState.key = key;
+      sortState.asc = true;
+    }
+    renderFn();
+  };
+
   document.querySelectorAll(`#${tableId} th[data-sort]`).forEach((th) => {
-    th.addEventListener("click", () => {
-      const key = th.dataset.sort;
-      if (sortState.key === key) {
-        sortState.asc = !sortState.asc;
-      } else {
-        sortState.key = key;
-        sortState.asc = true;
+    th.setAttribute("tabindex", "0");
+    th.setAttribute("aria-sort", th.dataset.sort === sortState.key ? (sortState.asc ? "ascending" : "descending") : "none");
+    th.addEventListener("click", () => toggleSort(th));
+    th.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        toggleSort(th);
       }
-      renderFn();
     });
   });
 }
 
 async function fetchJson(path) {
-  const resp = await fetch(path);
+  const resp = await fetch(path, { cache: "no-store" });
   if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${path}`);
   return resp.json();
 }
 
 async function refreshAll() {
+  if (inFlight) return;
+  inFlight = true;
+
+  const btn = document.getElementById("refresh-btn");
   const status = document.getElementById("refresh-status");
+  btn.disabled = true;
   status.textContent = "Refreshing…";
 
   try {
-    const [licenses, onboarding, offboarding] = await Promise.all([
+    const [licRes, onRes, offRes] = await Promise.allSettled([
       fetchJson("/api/licenses"),
       fetchJson("/api/pipeline/onboarding"),
       fetchJson("/api/pipeline/offboarding"),
     ]);
 
-    renderLicenseCards(licenses);
-    onboardingData = onboarding;
-    offboardingData = offboarding;
+    const failures = [];
+
+    if (licRes.status === "fulfilled") {
+      renderLicenseCards(licRes.value);
+    } else {
+      failures.push("licenses");
+      renderLicenseCards({ services: [], error: `Failed to load licenses: ${licRes.reason.message}` });
+    }
+
+    if (onRes.status === "fulfilled") {
+      onboardingData = onRes.value;
+    } else {
+      failures.push("onboarding");
+      onboardingData = { users: [], error: `Failed to load onboarding pipeline: ${onRes.reason.message}` };
+    }
+
+    if (offRes.status === "fulfilled") {
+      offboardingData = offRes.value;
+    } else {
+      failures.push("offboarding");
+      offboardingData = { users: [], error: `Failed to load offboarding pipeline: ${offRes.reason.message}` };
+    }
+
     renderOnboardingTable();
     renderOffboardingTable();
-    status.textContent = `Updated ${new Date().toLocaleTimeString()} · auto-refresh every 60s`;
-  } catch (err) {
-    status.textContent = `Refresh failed: ${err.message}`;
+
+    if (failures.length) {
+      status.textContent = `Updated with errors (${failures.join(", ")}) at ${new Date().toLocaleTimeString()} · auto-refresh every 60s`;
+    } else {
+      status.textContent = `Updated ${new Date().toLocaleTimeString()} · auto-refresh every 60s`;
+    }
+  } finally {
+    inFlight = false;
+    btn.disabled = false;
   }
 }
 
 document.getElementById("refresh-btn").addEventListener("click", refreshAll);
-setupTableSort("onboarding-table", "onboarding", onboardingSort, renderOnboardingTable);
-setupTableSort("offboarding-table", "offboarding", offboardingSort, renderOffboardingTable);
+setupTableSort("onboarding-table", onboardingSort, renderOnboardingTable);
+setupTableSort("offboarding-table", offboardingSort, renderOffboardingTable);
 
 refreshAll();
 setInterval(refreshAll, REFRESH_INTERVAL_MS);

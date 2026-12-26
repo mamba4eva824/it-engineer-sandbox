@@ -162,14 +162,13 @@ def diff_ous(desired_list, live_map):
     missing = [p for p in desired_map if p not in live_map]
     extra = [p for p in live_map if p not in desired_map]
     mismatched = []
-    for path in desired_map:
-        if path in live_map:
-            if desired_map[path].get("description", "") != live_map[path].get("description", ""):
-                mismatched.append({
-                    "path": path,
-                    "desired_description": desired_map[path].get("description", ""),
-                    "actual_description": live_map[path].get("description", ""),
-                })
+    for path, desired_ou in desired_map.items():
+        if path in live_map and desired_ou.get("description", "") != live_map[path].get("description", ""):
+            mismatched.append({
+                "path": path,
+                "desired_description": desired_ou.get("description", ""),
+                "actual_description": live_map[path].get("description", ""),
+            })
     return {"missing": missing, "extra": extra, "mismatched": mismatched, "desired_map": desired_map}
 
 
@@ -179,21 +178,20 @@ def diff_users(desired_list, live_map):
     extra = [e for e in live_map if e not in desired_map]
     ou_mismatch = []
     suspended_mismatch = []
-    for email in desired_map:
+    for email, d in desired_map.items():
         if email in live_map:
-            d = desired_map[email]
-            l = live_map[email]
-            if d["orgUnitPath"] != l["orgUnitPath"]:
+            live = live_map[email]
+            if d["orgUnitPath"] != live["orgUnitPath"]:
                 ou_mismatch.append({
                     "email": email,
                     "desired_ou": d["orgUnitPath"],
-                    "actual_ou": l["orgUnitPath"],
+                    "actual_ou": live["orgUnitPath"],
                 })
-            if bool(d.get("suspended", False)) != bool(l.get("suspended", False)):
+            if bool(d.get("suspended", False)) != bool(live.get("suspended", False)):
                 suspended_mismatch.append({
                     "email": email,
                     "desired_suspended": d.get("suspended", False),
-                    "actual_suspended": l.get("suspended", False),
+                    "actual_suspended": live.get("suspended", False),
                 })
     return {
         "missing": missing,
@@ -210,18 +208,17 @@ def diff_groups(desired_list, live_map):
     extra = [e for e in live_map if e not in desired_map]
     description_mismatch = []
     member_drift = []
-    for email in desired_map:
+    for email, d in desired_map.items():
         if email in live_map:
-            d = desired_map[email]
-            l = live_map[email]
-            if d.get("description", "") != l.get("description", ""):
+            live = live_map[email]
+            if d.get("description", "") != live.get("description", ""):
                 description_mismatch.append({
                     "email": email,
                     "desired_description": d.get("description", ""),
-                    "actual_description": l.get("description", ""),
+                    "actual_description": live.get("description", ""),
                 })
             desired_members = {m["email"] for m in d.get("members", [])}
-            actual_members = l["members"]
+            actual_members = live["members"]
             to_add = desired_members - actual_members
             to_remove = actual_members - desired_members
             if to_add or to_remove:
@@ -424,12 +421,36 @@ def generate_report(ou_drift, user_drift, group_drift, desired_meta):
     section("Missing groups", group_drift["missing"])
     section("Extra groups", group_drift["extra"])
 
+    if ou_drift["mismatched"]:
+        lines.append("## OU Description Mismatches\n")
+        lines.append("| Path | Desired Description | Actual Description |")
+        lines.append("|------|---------------------|--------------------|")
+        for m in ou_drift["mismatched"]:
+            lines.append(f"| {m['path']} | {m['desired_description']} | {m['actual_description']} |")
+        lines.append("")
+
     if user_drift["ou_mismatch"]:
         lines.append("## Users in Wrong OU\n")
         lines.append("| Email | Desired OU | Actual OU |")
         lines.append("|-------|------------|-----------|")
         for m in user_drift["ou_mismatch"]:
             lines.append(f"| {m['email']} | {m['desired_ou']} | {m['actual_ou']} |")
+        lines.append("")
+
+    if user_drift["suspended_mismatch"]:
+        lines.append("## User Suspended Flag Mismatches\n")
+        lines.append("| Email | Desired Suspended | Actual Suspended |")
+        lines.append("|-------|-------------------|------------------|")
+        for m in user_drift["suspended_mismatch"]:
+            lines.append(f"| {m['email']} | {m['desired_suspended']} | {m['actual_suspended']} |")
+        lines.append("")
+
+    if group_drift["description_mismatch"]:
+        lines.append("## Group Description Mismatches\n")
+        lines.append("| Email | Desired Description | Actual Description |")
+        lines.append("|-------|---------------------|--------------------|")
+        for m in group_drift["description_mismatch"]:
+            lines.append(f"| {m['email']} | {m['desired_description']} | {m['actual_description']} |")
         lines.append("")
 
     if group_drift["member_drift"]:
@@ -469,6 +490,7 @@ def main():
         help="Admin email to impersonate",
     )
     parser.add_argument("--in", dest="infile", default=str(DEFAULT_IN), help="Desired-state JSON path")
+    parser.add_argument("--audit", action="store_true", help="Report drift only (default)")
     parser.add_argument("--apply", action="store_true", help="Remediate drift (destructive)")
     parser.add_argument("--dry-run", action="store_true", help="With --apply, preview without writing")
     parser.add_argument("--report", action="store_true", help="Write markdown drift report")
@@ -516,7 +538,7 @@ def main():
 
     if args.report:
         report = generate_report(ou_drift, user_drift, group_drift, desired)
-        report_dir = Path(__file__).parent.parent.parent / "docs" / "reports"
+        report_dir = Path(__file__).parent.parent.parent / "public-docs" / "reports"
         report_dir.mkdir(parents=True, exist_ok=True)
         date_str = datetime.now().strftime("%Y-%m-%d")
         report_path = report_dir / f"reconcile-{date_str}.md"

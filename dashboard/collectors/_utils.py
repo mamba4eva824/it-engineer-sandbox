@@ -52,7 +52,7 @@ def build_license_card(
         round(used / purchased * 100, 1) if purchased and used is not None and purchased > 0 else None
     )
 
-    if purchased is not None and used is not None and used >= purchased:
+    if purchased is not None and purchased > 0 and used is not None and used >= purchased:
         status = "critical"
     elif utilization_pct is not None and utilization_pct >= 90:
         status = "warning"
@@ -75,7 +75,7 @@ def normalize_okta_user(user: dict) -> dict:
     profile = user.get("profile") or {}
     return {
         "id": user.get("id"),
-        "name": f"{profile.get('firstName', '')} {profile.get('lastName', '')}".strip(),
+        "name": f"{profile.get('firstName') or ''} {profile.get('lastName') or ''}".strip(),
         "email": profile.get("email") or profile.get("login"),
         "department": profile.get("department"),
         "roleTitle": profile.get("role_title"),

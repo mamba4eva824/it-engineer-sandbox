@@ -16,6 +16,5 @@ data "aws_dynamodb_table" "license_reclaim_logs" {
 }
 
 locals {
-  account_id         = data.aws_caller_identity.current.account_id
   trusted_principals = length(var.trusted_principal_arns) > 0 ? var.trusted_principal_arns : [data.aws_caller_identity.current.arn]
 }

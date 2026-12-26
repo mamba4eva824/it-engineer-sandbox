@@ -61,7 +61,13 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    datetime.fromisoformat(args.end_date)
+    try:
+        parsed_date = datetime.strptime(args.end_date, "%Y-%m-%d").date()
+        if parsed_date.isoformat() != args.end_date:
+            raise ValueError
+    except ValueError:
+        print(f"ERROR: --end-date must be YYYY-MM-DD, got: {args.end_date}")
+        return 1
 
     if not args.login and not args.user_id and not args.name:
         print("ERROR: provide at least one of --login, --user-id, or --name")
@@ -103,6 +109,7 @@ def main() -> int:
         print("ERROR: no users resolved")
         return 1
 
+    failed = 0
     for user in unique:
         profile = user.get("profile") or {}
         login = profile.get("login", user["id"])
@@ -114,10 +121,11 @@ def main() -> int:
         resp = session.put(api_url(f"/api/v1/users/{user['id']}"), json=body, timeout=15)
         if resp.status_code >= 300:
             print(f"  FAILED {label}: HTTP {resp.status_code} {resp.text[:300]}")
+            failed += 1
             continue
         print(f"  Set endDate={args.end_date} on {label} ({login}) status={user.get('status')}")
 
-    return 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

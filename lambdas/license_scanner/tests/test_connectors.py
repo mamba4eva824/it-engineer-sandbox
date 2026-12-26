@@ -132,3 +132,69 @@ def test_linear_human_email_active_is_member():
         )
         result = scan_linear(api_key="k", email="marcus.reyes@ohmgym.com")
     assert result["status"] == "active"
+
+
+def test_jira_mismatched_explicit_email_is_not_member():
+    with requests_mock.Mocker() as rm:
+        rm.get(
+            f"{GATEWAY}/rest/api/3/user/search",
+            json=[{"accountId": "acc-other", "emailAddress": "other.person@ohmgym.com"}],
+        )
+        result = scan_jira(
+            email="marcus.reyes@ohmgym.com",
+            token="t",
+            auth_email="ops@example.com",
+            cloud_id="test-cloud-id",
+        )
+    assert result["status"] == "not_member"
+
+
+def test_jira_single_privacy_hidden_email_still_matches():
+    with requests_mock.Mocker() as rm:
+        rm.get(
+            f"{GATEWAY}/rest/api/3/user/search",
+            json=[{"accountId": "acc-hidden"}],
+        )
+        result = scan_jira(
+            email="marcus.reyes@ohmgym.com",
+            token="t",
+            auth_email="ops@example.com",
+            cloud_id="test-cloud-id",
+        )
+    assert result["status"] == "active"
+    assert result["account_id"] == "acc-hidden"
+
+
+def test_linear_paginates_across_multiple_pages():
+    with requests_mock.Mocker() as rm:
+        rm.post(
+            "https://api.linear.app/graphql",
+            [
+                {
+                    "json": {
+                        "data": {
+                            "organization": {"id": LINEAR_ORG},
+                            "users": {
+                                "nodes": [{"email": "first@ohmgym.com", "active": True}],
+                                "pageInfo": {"hasNextPage": True, "endCursor": "cur-1"},
+                            },
+                        }
+                    }
+                },
+                {
+                    "json": {
+                        "data": {
+                            "organization": {"id": LINEAR_ORG},
+                            "users": {
+                                "nodes": [{"email": "page2@ohmgym.com", "active": True}],
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                            },
+                        }
+                    }
+                },
+            ],
+        )
+        result = scan_linear(api_key="k", email="page2@ohmgym.com")
+    assert result["status"] == "active"
+    assert len(rm.request_history) == 2
+    assert rm.request_history[1].json()["variables"]["after"] == "cur-1"

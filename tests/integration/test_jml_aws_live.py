@@ -1,4 +1,4 @@
-"""Integration tests against live AWS (OhmGym account 882248517627).
+"""Integration tests against live AWS (OhmGym sandbox account, us-west-1).
 
 Run locally after migration:
   AWS_PROFILE=ohm-gym JML_INTEGRATION=1 pytest tests/integration -v
@@ -25,6 +25,8 @@ LAMBDA_NAMES = (
     "ohmgym-activation-workflow",
     "ohmgym-onboarding-workflow",
     "ohmgym-offboarding-workflow",
+    "ohmgym-license-scanner",
+    "ohmgym-license-reclaim-broker",
 )
 
 DYNAMODB_TABLES = (
@@ -36,6 +38,14 @@ DYNAMODB_TABLES = (
 LICENSE_RECLAIM_TABLE = "ohmgym-license-reclaim-logs"
 
 GRC_AUDIT_ROLE_NAME = "ohmgym-grc-jml-audit-read"
+
+ALLOWED_READ_ACTIONS = {
+    "dynamodb:Query",
+    "dynamodb:Scan",
+    "dynamodb:GetItem",
+    "dynamodb:BatchGetItem",
+    "dynamodb:DescribeTable",
+}
 
 LEGACY_PREFIX = "novatech-okta-hook/"
 
@@ -100,7 +110,7 @@ def test_no_legacy_novatech_secrets_in_us_east_1() -> None:
 def test_jml_lambdas_deployed_in_us_west_1(lambda_client, function_name: str) -> None:
     cfg = lambda_client.get_function_configuration(FunctionName=function_name)
     assert cfg["FunctionName"] == function_name
-    assert WEST in lambda_client.meta.region_name
+    assert WEST in cfg["FunctionArn"]
 
 
 def test_activation_lambda_env_uses_ohmgym_jml_secret_names(lambda_client) -> None:
@@ -123,24 +133,23 @@ def test_grc_audit_role_deployed(iam_client) -> None:
     assert role["Role"]["RoleName"] == GRC_AUDIT_ROLE_NAME
 
 
-def test_grc_audit_role_allows_read_not_write(dynamodb_client) -> None:
+def test_grc_audit_role_allows_read_not_write(iam_client) -> None:
     """Smoke test with admin creds: GRC role policy document scopes read actions only."""
-    iam = boto3.client("iam")
-    role = iam.get_role(RoleName=GRC_AUDIT_ROLE_NAME)["Role"]
-    policy = iam.get_role_policy(
+    role = iam_client.get_role(RoleName=GRC_AUDIT_ROLE_NAME)["Role"]
+    policy = iam_client.get_role_policy(
         RoleName=GRC_AUDIT_ROLE_NAME,
         PolicyName="ohmgym-grc-jml-audit-dynamodb-read",
     )
     doc = policy["PolicyDocument"]
-    actions = {a for stmt in doc["Statement"] for a in stmt.get("Action", [])}
+    actions: set[str] = set()
     resources: list[str] = []
     for stmt in doc["Statement"]:
+        act = stmt.get("Action", [])
+        actions.update([act] if isinstance(act, str) else act)
         resource = stmt.get("Resource", [])
-        if isinstance(resource, str):
-            resources.append(resource)
-        else:
-            resources.extend(resource)
+        resources.extend([resource] if isinstance(resource, str) else resource)
     assert "dynamodb:Query" in actions
+    assert actions <= ALLOWED_READ_ACTIONS
     assert "dynamodb:PutItem" not in actions
     assert any(LICENSE_RECLAIM_TABLE in arn for arn in resources)
     assert GRC_AUDIT_ROLE_NAME in role["Arn"]

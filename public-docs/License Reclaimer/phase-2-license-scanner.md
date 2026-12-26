@@ -35,7 +35,7 @@ Use AWS profile `novatech-sandbox` (account `882248517627`). The `default` / `we
 | Offboarding emit | Live Lambda was still the 3 Jul package: no PutEvents, no `events:PutEvents` IAM. This worktree has no `aws-offboarding` Terraform state, so the zip was rebuilt and `update-function-code` + `put-role-policy` (`ohmgym-offboarding-workflow-events`) applied in-place. Do not `terraform apply` that stack from here without importing state. |
 | Smoke | `aws lambda invoke` with `dry_run: true` — Erin `ticketed` (GitHub + Jira); Marcus `partial` / `ticket_wanted=true` (`identity_unresolved`). No JSM/DDB/Slack on dry-run. |
 
-SNS topic `ohmgym-license-scanner-alarms` subscribed `weinreichchris@gmail.com`. Confirm the subscription email or Errors ≥ 1 will not page.
+SNS topic `ohmgym-license-scanner-alarms` subscribed `ops@example.com`. Confirm the subscription email or Errors ≥ 1 will not page.
 
 `.env` lives in the main checkout and must be symlinked into this worktree (same as Phase 1).
 

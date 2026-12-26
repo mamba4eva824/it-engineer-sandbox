@@ -58,7 +58,7 @@ Second `--invoke --apply` (15 Aug 16:59 UTC): Jira `reclaimed` (`remove_product_
 |---|---|
 | Skill | `.cursor/skills/reclaim-licenses/SKILL.md` |
 | CLI | `scripts/licenses/reclaim.py --invoke` |
-| Broker Function URL | `https://qfyzllebdanedjk7qbrxehciei0nhxim.lambda-url.us-west-1.on.aws/` |
+| Broker Function URL | `https://<function-id>.lambda-url.us-west-1.on.aws/` |
 | Table | `ohmgym-license-reclaim-logs` |
 | GSI | `jira_issue_key-index` |
 | AWS profile / region | `novatech-sandbox` / `us-west-1` |

@@ -49,7 +49,7 @@ SERVICE_ACCOUNT_KEY = (
 CUSTOMER_ID = os.getenv("GWS_CUSTOMER_ID", "my_customer")
 GWS_DOMAIN = os.getenv("GWS_DOMAIN", "ohmgym.com").lower()
 
-DIRECTORY_SCOPES = ["https://www.googleapis.com/auth/admin.directory.user"]
+DIRECTORY_SCOPES = ["https://www.googleapis.com/auth/admin.directory.user.readonly"]
 DRIVE_SCOPES = ["https://www.googleapis.com/auth/drive.metadata.readonly"]
 
 FILE_FIELDS = (
@@ -140,9 +140,8 @@ def classify_permission(perm: dict, domain: str) -> list[str]:
     elif ptype == "user":
         if email and not email.endswith(f"@{domain}"):
             tags.append("EXTERNAL_USER")
-    elif ptype == "group":
-        if email and not email.endswith(f"@{domain}"):
-            tags.append("EXTERNAL_GROUP")
+    elif ptype == "group" and email and not email.endswith(f"@{domain}"):
+        tags.append("EXTERNAL_GROUP")
 
     # Add writer/owner severity marker
     if tags and role in ("writer", "owner", "commenter", "fileOrganizer", "organizer"):
@@ -338,7 +337,7 @@ def main():
 
     if args.report:
         report = generate_report(findings, per_user_stats)
-        report_dir = Path(__file__).parent.parent.parent / "docs" / "reports"
+        report_dir = Path(__file__).parent.parent.parent / "public-docs" / "reports"
         report_dir.mkdir(parents=True, exist_ok=True)
         date_str = datetime.now().strftime("%Y-%m-%d")
         report_path = report_dir / f"sharing-audit-{date_str}.md"

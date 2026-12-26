@@ -60,3 +60,15 @@ resource "aws_lambda_permission" "allow_eventbridge" {
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.leaver_completed.arn
 }
+
+resource "aws_lambda_function_event_invoke_config" "license_scanner" {
+  function_name                = aws_lambda_function.license_scanner.function_name
+  maximum_event_age_in_seconds = 3600
+  maximum_retry_attempts       = 2
+
+  destination_config {
+    on_failure {
+      destination = aws_sqs_queue.scanner_dlq.arn
+    }
+  }
+}

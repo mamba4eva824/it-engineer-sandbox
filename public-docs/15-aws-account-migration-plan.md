@@ -14,7 +14,7 @@ Captured after `terraform apply` on 2026-07-03:
 
 | Output | Value |
 |---|---|
-| Activation Function URL | `https://emf74co2vrvydfuzxkeqn5srt40ijtli.lambda-url.us-west-1.on.aws/` |
+| Activation Function URL | `https://<function-id>.lambda-url.us-west-1.on.aws/` |
 | GRC role ARN | `arn:aws:iam::882248517627:role/ohmgym-grc-jml-audit-read` |
 | IC portal | https://d-91670e0759.awsapps.com/start |
 
@@ -250,7 +250,7 @@ terraform output grc_audit_role_arn
 ```hcl
 aws_region = "us-west-1"
 target_account_id = "882248517627"
-grc_user_emails = ["weinreichchris@gmail.com"]
+grc_user_emails = ["bryan.wong@ohmgym.com"]
 developer_user_emails = []
 ```
 

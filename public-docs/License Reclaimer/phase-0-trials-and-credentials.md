@@ -54,7 +54,7 @@ Maps to: API-driven SaaS integrations, least privilege, catching orphaned seats 
 | Figma | team `1669918311381463155` (OhmGym) | Starter | Parked — UI talking point only |
 | Linear (lab tickets) | `buffett-dev` | existing | **Not** the reclaim target. Keep for this repo’s issue tracker. |
 
-GitHub personal account `mamba4eva824` is org owner. Linear and Jira authenticate as `buffett.dev117@gmail.com`. GWS admin remains `chris@ohmgym.com` (not a member of these three SaaS tenants yet).
+GitHub personal account `mamba4eva824` is org owner. Linear and Jira authenticate as `ops@example.com`. GWS admin remains `chris@ohmgym.com` (not a member of these three SaaS tenants yet).
 
 ---
 
@@ -79,7 +79,7 @@ Site URL `https://buffett-dev.atlassian.net/rest/api/3/myself` → **401**. Same
 
 | Email | On site? |
 |---|---|
-| `buffett.dev117@gmail.com` | **Yes** (Christopher Weinreich, active) |
+| `ops@example.com` | **Yes** (Christopher Weinreich, active) |
 | `chris@ohmgym.com` | **No** |
 | `marcus.reyes@ohmgym.com` | **No** |
 
@@ -89,7 +89,7 @@ Site URL `https://buffett-dev.atlassian.net/rest/api/3/myself` → **401**. Same
 
 | Email | Result |
 |---|---|
-| `buffett.dev117@gmail.com` | **MEMBER** (active, admin) |
+| `ops@example.com` | **MEMBER** (active, admin) |
 | `chris@ohmgym.com` | **NOT_MEMBER** |
 | `marcus.reyes@ohmgym.com` | **NOT_MEMBER** |
 
@@ -131,7 +131,7 @@ Reclaim stays **API membership**, not Okta SSO, until a paid SKU makes SAML wort
 | App | Okta OIN / SSO | SCIM | Sandbox implication |
 |---|---|---|---|
 | **GitHub** | GitHub.com (OIN) — SAML is Enterprise Cloud | Enterprise Cloud (org SSO + SCIM) | Free org: password/PAT membership. Orphaned org members after Okta deactivate is the demo. |
-| **Jira Cloud** | Atlassian Cloud / Guard for SAML | Atlassian Guard / paid identity | `buffett-dev` is a personal site (`buffett.dev117@gmail.com`), not `ohmgym.com`. User lookup works; domain-claimed SSO is out of band. |
+| **Jira Cloud** | Atlassian Cloud / Guard for SAML | Atlassian Guard / paid identity | `buffett-dev` is a personal site (`ops@example.com`), not `ohmgym.com`. User lookup works; domain-claimed SSO is out of band. |
 | **Linear** | Okta OIN exists | SAML + SCIM on **Enterprise** | Free workspace: every human is an admin. GraphQL `users` is the inventory API. Suspend/remove needs an **Admin** key in Phase 3. |
 | **Figma** | OIN; SAML on Organization | Organization / Enterprise | Starter cannot list members via REST. Parked. |
 

@@ -14,7 +14,7 @@ Companion to:
 | Item | Value |
 |------|-------|
 | Persona | Bryan Wong — GRC Analyst |
-| Okta login / email | `weinreichchris@gmail.com` (personal Gmail; matches Claude Desktop Google OAuth) |
+| Okta login / email | `bryan.wong@ohmgym.com` (personal Gmail; matches Claude Desktop Google OAuth) |
 | Okta group | `access-jml-audit` — manual membership (like `access-gws`) |
 | Onboarding audit table | `ohmgym-onboarding-logs` (`us-west-1`) |
 | Offboarding audit table | `ohmgym-offboarding-logs` (`us-west-1`) |
@@ -25,14 +25,14 @@ Audit tables store one row per `(run_date, user_id)` with status, department, ro
 
 ## Access path implemented: Identity Center + C-hybrid
 
-IAM Identity Center is **enabled** in OhmGym account `882248517627` (`ssoins-8201e2932463b8a0`, portal https://d-91670e0759.awsapps.com/start). **Path B** (Identity Center SSO) is managed in `terraform/aws-identity-center/`. **Path A** (Okta SAML federation) remains deferred.
+IAM Identity Center is **enabled** in OhmGym account `123456789012` (`ssoins-8201e2932463b8a0`, portal https://d-91670e0759.awsapps.com/start). **Path B** (Identity Center SSO) is managed in `terraform/aws-identity-center/`. **Path A** (Okta SAML federation) remains deferred.
 
 **Also live:** Path C hybrid — standalone IAM role `ohmgym-grc-jml-audit-read` with read-only DynamoDB policy for Claude Desktop / CLI assume-role until Okta SAML (Phase 1).
 
 | Path | Status |
 |------|--------|
 | A — Okta SAML → IAM Identity Center | Deferred (see [02-aws-saml-federation.md](02-aws-saml-federation.md)) |
-| **B — Identity Center SSO** | **Live** in `882248517627` via `terraform/aws-identity-center/` |
+| **B — Identity Center SSO** | **Live** in `123456789012` via `terraform/aws-identity-center/` |
 | **C-hybrid — IAM assume role + Okta group** | **Live** (Claude Desktop / CLI) |
 
 ## End-to-end topology
@@ -41,12 +41,12 @@ IAM Identity Center is **enabled** in OhmGym account `882248517627` (`ssoins-820
 Okta (integrator-2367542.okta.com)
   │
   ├── access-jml-audit group (manual membership)
-  │     └── Bryan Wong (weinreichchris@gmail.com)
+  │     └── Bryan Wong (bryan.wong@ohmgym.com)
   │
   └── config-as-code: desired-state.json + reconcile_config.py
         (Terraform does NOT create Okta resources)
 
-AWS (882248517627, us-west-1)
+AWS (123456789012, us-west-1)
   │
   ├── IAM role: ohmgym-grc-jml-audit-read
   │     └── inline policy: dynamodb Query/Scan/GetItem/DescribeTable
@@ -57,7 +57,7 @@ AWS (882248517627, us-west-1)
 
 Claude Desktop
   │
-  ├── Personal OAuth: weinreichchris@gmail.com
+  ├── Personal OAuth: bryan.wong@ohmgym.com
   └── AWS API MCP (awslabs.aws-api-mcp-server)
         └── profile ohmgym-grc-jml-audit → assume role → DynamoDB read
 ```
@@ -84,7 +84,7 @@ Claude Desktop
 
 **Users:**
 
-- Bryan Wong in [`config/okta/grc_test_users.json`](../config/okta/grc_test_users.json) — login `weinreichchris@gmail.com`, name **Bryan Wong** (first/last name independent of email), role `GRC Analyst`.
+- Bryan Wong in [`config/okta/grc_test_users.json`](../config/okta/grc_test_users.json) — login `bryan.wong@ohmgym.com`, name **Bryan Wong** (first/last name independent of email), role `GRC Analyst`.
 
 **Apply (operator):**
 
@@ -116,7 +116,7 @@ terraform init && terraform apply
 
 **DynamoDB actions allowed:** `Query`, `Scan`, `GetItem`, `BatchGetItem`, `DescribeTable` on the three audit tables only. **Denied:** `PutItem`, `UpdateItem`, `DeleteItem`, and all other services.
 
-**Path B upgrade:** Set `identity_center_instance_arn` and `identity_store_id` in `terraform.tfvars` to activate `JMLAuditReadOnly` permission set and Identity Store users in [`sso.tf`](../terraform/aws-grc-audit/sso.tf).
+**Path B upgrade:** Set `identity_center_instance_arn` and `identity_store_id` in `terraform.tfvars` to activate `JMLAuditReadOnly` permission set and Identity Store users in [`terraform/aws-identity-center/`](../terraform/aws-identity-center/).
 
 ### 3. Claude Desktop — AWS MCP
 
@@ -127,7 +127,7 @@ Append to `~/.aws/config`:
 ```ini
 [profile ohmgym-grc-jml-audit]
 region = us-west-1
-role_arn = arn:aws:iam::882248517627:role/ohmgym-grc-jml-audit-read
+role_arn = arn:aws:iam::123456789012:role/ohmgym-grc-jml-audit-read
 source_profile = ohm-gym
 ```
 
@@ -185,7 +185,7 @@ AWS_PROFILE=ohmgym-grc-jml-audit python scripts/grc/query_jml_audit.py --table o
 - **Least privilege:** Read-only on three named DynamoDB tables; no Secrets Manager, Lambda, or broad `dynamodb:*`.
 - **Write denied:** `PutItem` returns `AccessDeniedException` under the GRC role (validated live).
 - **Group-gated identity:** Only `access-jml-audit` members should receive AWS access; Okta group is the governance record.
-- **Separation of identities:** Claude Desktop OAuth (`weinreichchris@gmail.com`) ≠ AWS role session (`ohmgym-grc-jml-audit-read/grc-test`).
+- **Separation of identities:** Claude Desktop OAuth (`bryan.wong@ohmgym.com`) ≠ AWS role session (`ohmgym-grc-jml-audit-read/grc-test`).
 - **TTL:** Audit rows auto-purge after 90 days; GRC sees only retained history.
 - **No Okta in Terraform:** Prevents accidental cross-platform state coupling; Okta changes are auditable via reconcile reports.
 
@@ -198,7 +198,7 @@ AWS_PROFILE=ohmgym-grc-jml-audit python scripts/grc/query_jml_audit.py --table o
 | `dynamodb scan` on `ohmgym-offboarding-logs` as GRC role | Success (sample rows returned) |
 | `dynamodb query` on `ohmgym-license-reclaim-logs` as GRC role | Success after IAM policy expand (P5-R1) |
 | `dynamodb put-item` as GRC role | `AccessDeniedException` |
-| IAM Identity Center instances | Active in `882248517627` (documented in `config/aws/desired-state.json`) |
+| IAM Identity Center instances | Active in `123456789012` (documented in `config/aws/desired-state.json`) |
 | Okta group + users | Config committed; apply with `.env` credentials |
 
 Integration tests: `tests/integration/test_jml_aws_live.py` includes `test_grc_audit_role_deployed` and policy scope checks.
@@ -208,7 +208,7 @@ Integration tests: `tests/integration/test_jml_aws_live.py` includes `test_grc_a
 | Path | Role |
 |------|------|
 | [`config/okta/desired-state.json`](../config/okta/desired-state.json) | `access-jml-audit` group |
-| [`config/okta/grc_test_users.json`](../config/okta/grc_test_users.json) | Bryan Wong (`weinreichchris@gmail.com`) |
+| [`config/okta/grc_test_users.json`](../config/okta/grc_test_users.json) | Bryan Wong (`bryan.wong@ohmgym.com`) |
 | [`config/aws/desired-state.json`](../config/aws/desired-state.json) | AWS GRC access metadata |
 | [`terraform/aws-grc-audit/`](../terraform/aws-grc-audit/) | IAM role + optional SSO |
 | [`scripts/grc/`](../scripts/grc/) | Group assignment, test user provision, query CLI |

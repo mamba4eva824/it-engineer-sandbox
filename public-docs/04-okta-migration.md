@@ -299,13 +299,12 @@ The four `*Override` fields are Okta's designated way to override OIN defaults w
 - **Extending `reconcile_config.py` with an app-assignment surface** — today app→group assignments are UI-only; Phase 2 should push them into `desired-state.json`
 - **`scripts/okta/provision_users.py`** — the batched multi-user equivalent of the one-off MCP/API create we did in Step 6
 
-### New ADR candidates for `okta_workato_zendesk_slack.md`
+### New ADR candidate
 
 - **ADR-008: OIN override fields are the canonical adapter for managed SAML apps** — when OIN preset values don't match the SP's modern SAML profile, use `settings.signOn.*Override` via API. Documented as a pattern so future OIN integrations don't spend an hour at the same debugging step.
 
 ## Links
 
-- Plan: `/Users/christopherweinreich/.claude/plans/alrighty-the-mcp-server-spicy-hare.md`
 - Desired state: `config/okta/desired-state.json`
 - Reconcile tool: `scripts/okta/reconcile_config.py`
 - GWS inspector: `scripts/gws/inspect_sso.py`

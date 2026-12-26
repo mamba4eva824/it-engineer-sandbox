@@ -13,8 +13,6 @@ Usage:
 """
 
 import argparse
-import json
-import sys
 from pathlib import Path
 
 from google.oauth2 import service_account
@@ -24,7 +22,6 @@ from googleapiclient.errors import HttpError
 # --- Configuration ---
 
 SERVICE_ACCOUNT_KEY = Path(__file__).parent.parent.parent / "credentials" / "service-account-key.json"
-ADMIN_EMAIL = None  # Set below after loading config
 CUSTOMER_ID = "my_customer"  # "my_customer" refers to the account the admin belongs to
 
 SCOPES = ["https://www.googleapis.com/auth/admin.directory.orgunit"]
@@ -133,7 +130,7 @@ def main():
 
     # Summary
     print(f"\n{'=' * 50}")
-    print(f"OU CREATION COMPLETE")
+    print("OU CREATION COMPLETE")
     print(f"  Created:  {success}")
     print(f"  Skipped:  {skipped}")
     print(f"  Failed:   {failed}")

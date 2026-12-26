@@ -1,7 +1,7 @@
 # CloudWatch alarm + SNS email subscription for Lambda errors.
 #
 # Copy of terraform/aws-offboarding/alarms.tf: Errors >= 1 in 5 minutes,
-# treat_missing_data = notBreaching. Email is failure-only.
+# treat_missing_data = notBreaching. Sends ALARM and OK notifications.
 
 resource "aws_sns_topic" "alarms" {
   name = "${var.name_prefix}-alarms"

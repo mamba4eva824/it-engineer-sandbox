@@ -1,8 +1,6 @@
-# Local Terraform state + lock files. Phase 7 will move to S3 + DynamoDB remote.
+# Local Terraform state (root .gitignore also covers *.tfstate, .terraform/, *.tfvars).
+# .terraform.lock.hcl is intentionally tracked for reproducible provider versions.
 *.tfstate
 *.tfstate.backup
 .terraform/
-.terraform.lock.hcl
-
-# Real values. Committed template is terraform.tfvars.example.
 terraform.tfvars

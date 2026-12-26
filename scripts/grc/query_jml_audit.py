@@ -37,16 +37,32 @@ class DecimalEncoder(json.JSONEncoder):
 
 
 def query_by_date(table, run_date: str) -> list[dict]:
-    resp = table.query(
-        KeyConditionExpression="run_date = :d",
-        ExpressionAttributeValues={":d": run_date},
-    )
-    return resp.get("Items", [])
+    items: list[dict] = []
+    kwargs = {
+        "KeyConditionExpression": "run_date = :d",
+        "ExpressionAttributeValues": {":d": run_date},
+    }
+    while True:
+        resp = table.query(**kwargs)
+        items.extend(resp.get("Items", []))
+        last_key = resp.get("LastEvaluatedKey")
+        if not last_key:
+            return items
+        kwargs["ExclusiveStartKey"] = last_key
 
 
 def scan_table(table, max_items: int) -> list[dict]:
-    resp = table.scan(Limit=max_items)
-    return resp.get("Items", [])
+    items: list[dict] = []
+    kwargs: dict = {"Limit": max_items}
+    while len(items) < max_items:
+        resp = table.scan(**kwargs)
+        items.extend(resp.get("Items", []))
+        last_key = resp.get("LastEvaluatedKey")
+        if not last_key:
+            break
+        kwargs["ExclusiveStartKey"] = last_key
+        kwargs["Limit"] = max_items - len(items)
+    return items[:max_items]
 
 
 def _targets(table_arg: str) -> list[str]:

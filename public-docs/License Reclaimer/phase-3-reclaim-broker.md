@@ -30,7 +30,7 @@ Roadmap: [16-license-reclamation-human-in-the-loop-roadmap.md](../16-license-rec
 Phase 0 left this open: *"Jira product access — decide whether Phase 2 scans account exists or licensed product seats."* This phase resolves it **without a live API call**, for two reasons documented at build time and confirmed with the operator before writing any Terraform:
 
 1. `deactivate_user`'s target (`api.atlassian.com/users/{accountId}/manage/lifecycle/disable`) is the Atlassian **User Management / org-admin API** — a different credential family than the Jira Cloud API token already in `.env`. It only works for org admins of a **domain-verified** Atlassian org. `buffett-dev.atlassian.net` is a personal site tied to a `@gmail.com` account, not a domain-claimed org, so this admin surface likely does not exist here regardless of token.
-2. The only real Jira account on the site is `buffett.dev117@gmail.com` — the same account that authenticates every other Jira automation in this repo. Live-probing `deactivate_user` would mean firing a real deactivate call against that account, which is exactly the kind of live write this phase's build was gated on asking first.
+2. The only real Jira account on the site is `ops@example.com` — the same account that authenticates every other Jira automation in this repo. Live-probing `deactivate_user` would mean firing a real deactivate call against that account, which is exactly the kind of live write this phase's build was gated on asking first.
 
 Instead, `remove_product_access` (`DELETE /rest/api/3/group/user`, scope `manage:jira-configuration`) was built as the primary path — it works with a normal scoped Jira Cloud API token and a site-admin caller, both of which exist on `buffett-dev`. `JIRA_API_TOKEN` in `.env` now carries all four needed scopes (`read:jira-work`, `read:jira-user`, `write:jira-work`, `manage:jira-configuration`) on one token — an earlier attempt that only added `manage:jira-configuration` to the token's scope list via Atlassian's "Edit scopes" screen silently *replaced* the existing scopes instead of adding to them (401 `"scope does not match"` on every call, including `/myself`, until it was re-minted with all four together). So for now the "read" and "write" Jira secrets hold the same underlying token value — the IAM separation between the scanner role and the broker role is still structurally enforced (the scanner role cannot `GetSecretValue` on the write ARN even though the value happens to match today).
 
@@ -95,7 +95,7 @@ Updated 14 Aug 2026, ~11:07pm: `terraform apply` ran successfully.
 Apply complete! Resources: 11 added, 2 changed, 0 destroyed.
 
 broker_function_name       = "ohmgym-license-reclaim-broker"
-broker_function_url        = "https://qfyzllebdanedjk7qbrxehciei0nhxim.lambda-url.us-west-1.on.aws/"
+broker_function_url        = "https://<function-id>.lambda-url.us-west-1.on.aws/"
 broker_role_arn            = "arn:aws:iam::882248517627:role/ohmgym-license-reclaim-broker-lambda-exec"
 broker_webhook_secret_name = "ohmgym-licenses/broker-webhook-secret"
 ```
@@ -140,7 +140,7 @@ Steps 1-4 below are done. Remaining before a live reclaim: promote the write sec
 | Table (shared with scanner) | `ohmgym-license-reclaim-logs` |
 | New GSI | `jira_issue_key-index` |
 | Broker alarm | `ohmgym-license-reclaim-broker-errors` |
-| Broker Function URL | `https://qfyzllebdanedjk7qbrxehciei0nhxim.lambda-url.us-west-1.on.aws/` |
+| Broker Function URL | `https://<function-id>.lambda-url.us-west-1.on.aws/` |
 | Webhook secret | `ohmgym-licenses/broker-webhook-secret` |
 | Write secrets | `ohmgym-licenses/{github,linear,jira}-write` |
 

@@ -11,7 +11,9 @@ from moto import mock_aws
 
 _HANDLER_DIR = Path(__file__).resolve().parent.parent
 _LICENSES_DIR = _HANDLER_DIR.parent.parent / "scripts" / "licenses"
+_SHARED_DIR = _HANDLER_DIR.parent / "_shared"
 sys.path.insert(0, str(_LICENSES_DIR))
+sys.path.insert(0, str(_SHARED_DIR))
 sys.path.insert(0, str(_HANDLER_DIR))
 
 TEST_REGION = "us-west-1"
@@ -63,10 +65,18 @@ _ddb.create_table(
     AttributeDefinitions=[
         {"AttributeName": "run_date", "AttributeType": "S"},
         {"AttributeName": "user_id", "AttributeType": "S"},
+        {"AttributeName": "jira_issue_key", "AttributeType": "S"},
     ],
     KeySchema=[
         {"AttributeName": "run_date", "KeyType": "HASH"},
         {"AttributeName": "user_id", "KeyType": "RANGE"},
+    ],
+    GlobalSecondaryIndexes=[
+        {
+            "IndexName": "jira_issue_key-index",
+            "KeySchema": [{"AttributeName": "jira_issue_key", "KeyType": "HASH"}],
+            "Projection": {"ProjectionType": "ALL"},
+        }
     ],
     BillingMode="PAY_PER_REQUEST",
 )
@@ -75,13 +85,18 @@ _ddb.update_time_to_live(
     TimeToLiveSpecification={"Enabled": True, "AttributeName": "ttl_epoch"},
 )
 
-import handler  # noqa: E402
-from github_client import scan_github  # noqa: E402
-from jira_client import scan_jira  # noqa: E402
-from linear_client import scan_linear  # noqa: E402
+import handler  # noqa: E402, F401
+import slack_util  # noqa: E402
 
 GATEWAY = f"https://api.atlassian.com/ex/jira/{TEST_CLOUD_ID}"
 LINEAR_ORG = "2cb9e2d3-f42b-42a1-a066-8bc4006c2624"
+
+
+@pytest.fixture(autouse=True)
+def _reset_slack_cache():
+    slack_util.clear_channel_cache()
+    yield
+    slack_util.clear_channel_cache()
 
 
 @pytest.fixture
