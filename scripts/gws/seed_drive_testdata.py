@@ -54,11 +54,10 @@ def get_drive(user_email: str):
     return build("drive", "v3", credentials=credentials)
 
 
-def create_doc(drive, title: str, body: str) -> dict:
-    """Create a Google Doc with some text content and return its metadata."""
-    # Create as plain text, Drive converts to Doc via MIME type
+def create_doc(drive, title: str) -> dict:
+    """Create a Google Doc and return its metadata."""
+    # Create empty Doc; media_body isn't needed for sharing tests.
     metadata = {"name": title, "mimeType": "application/vnd.google-apps.document"}
-    # Workaround: create empty Doc, then we don't need media_body for sharing test
     f = drive.files().create(body=metadata, fields="id,name,webViewLink").execute()
     return f
 
@@ -77,13 +76,13 @@ def seed(drive, external_email: str):
     results = []
 
     # 1. Public link
-    f1 = create_doc(drive, f"{SEED_TAG} Public Link Doc", "Public link demo")
+    f1 = create_doc(drive, f"{SEED_TAG} Public Link Doc")
     share(drive, f1["id"], {"type": "anyone", "role": "reader", "allowFileDiscovery": False})
     print(f"  1. [ANYONE_LINK]   {f1['name']}  ->  {f1['webViewLink']}")
     results.append(f1)
 
     # 2. External user share
-    f2 = create_doc(drive, f"{SEED_TAG} External Share Doc", "External user demo")
+    f2 = create_doc(drive, f"{SEED_TAG} External Share Doc")
     share(
         drive,
         f2["id"],
@@ -94,7 +93,7 @@ def seed(drive, external_email: str):
     results.append(f2)
 
     # 3. Domain-wide share (informational, internal)
-    f3 = create_doc(drive, f"{SEED_TAG} Domain Share Doc", "Internal domain share demo")
+    f3 = create_doc(drive, f"{SEED_TAG} Domain Share Doc")
     share(
         drive,
         f3["id"],
@@ -136,7 +135,7 @@ def main():
     parser.add_argument("--as", dest="creator", default=default_creator, help="User to impersonate as creator")
     parser.add_argument(
         "--external",
-        default="mamba4eva824@gmail.com",
+        default=os.getenv("GWS_EXTERNAL_TEST_EMAIL", "external-test@example.com"),
         help="Personal/external email for the external-share test file",
     )
     parser.add_argument("--cleanup", action="store_true", help="Delete previously-seeded files")

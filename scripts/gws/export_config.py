@@ -184,20 +184,6 @@ def export_groups(service):
     return groups
 
 
-def build_snapshot(service):
-    snapshot = {
-        "schemaVersion": 1,
-        "exportedAt": datetime.now(timezone.utc).isoformat(),
-        "domain": GWS_DOMAIN,
-        "customerId": CUSTOMER_ID,
-        "ous": export_ous(service),
-        "users": export_users(service),
-        "groups": export_groups(service),
-        "policies": POLICY_DESIRED_STATE,
-    }
-    return snapshot
-
-
 def main():
     parser = argparse.ArgumentParser(description="Export GWS tenant state to JSON")
     parser.add_argument(

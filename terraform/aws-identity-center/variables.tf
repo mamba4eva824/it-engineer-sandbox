@@ -29,7 +29,7 @@ variable "identity_store_id" {
 variable "target_account_id" {
   description = "AWS account ID receiving permission set assignments."
   type        = string
-  default     = "882248517627"
+  default     = ""
 }
 
 variable "onboarding_table_name" {
@@ -60,7 +60,7 @@ variable "grc_user_emails" {
   description = "Emails provisioned in Identity Store and added to the GRC group."
   type        = list(string)
   default = [
-    "weinreichchris@gmail.com",
+    "bryan.wong@ohmgym.com",
   ]
 }
 
@@ -71,5 +71,6 @@ variable "tags" {
     Project   = "IT-Operations-Sandbox"
     Component = "identity-center"
     ManagedBy = "terraform"
+    Owner     = "it-ops"
   }
 }

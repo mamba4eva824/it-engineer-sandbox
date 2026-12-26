@@ -171,8 +171,41 @@ def test_slack_leaver_summary(reset_token_cache, empty_audit_table, okta_user_fa
 
 
 def test_okta_search_failure_raises(reset_token_cache, empty_audit_table):
+    import requests
+
     with requests_mock.Mocker() as rm:
         _mock_okta_token(rm)
         rm.get(f"{OKTA_BASE}/api/v1/users", status_code=502, json={"errorSummary": "bad gateway"})
-        with pytest.raises(Exception):
+        with pytest.raises(requests.HTTPError):
             handler.lambda_handler({}, None)
+
+
+def test_override_date_rejects_full_timestamp():
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        handler._today_pt("2026-05-14T16:00:00Z")
+
+
+def test_leaver_event_emitted_persisted_on_ddb(reset_token_cache, empty_audit_table, okta_user_factory):
+    user = okta_user_factory(user_id="00uEM", login="emit@ohmgym.com", end_date=TODAY)
+    with requests_mock.Mocker() as rm:
+        _mock_okta_token(rm)
+        _mock_okta_search(rm, [user])
+        _mock_sessions(rm, "00uEM")
+        _mock_deactivate(rm, "00uEM")
+        _mock_slack(rm)
+        handler.lambda_handler({"override_date": TODAY}, None)
+    item = empty_audit_table.get_item(Key={"run_date": TODAY, "user_id": "00uEM"})["Item"]
+    assert item["leaver_event_emitted"] is True
+
+
+def test_summary_handles_partial_role_department_without_keyerror():
+    _text, blocks = handler._build_batch_summary_blocks(
+        TODAY,
+        [{"first_name": "Grace", "last_name": "Hopper", "role_title": "Staff Engineer", "login": "grace@ohmgym.com"}],
+        [],
+        [],
+        "run-2",
+    )
+    rendered = json.dumps(blocks, ensure_ascii=False)
+    assert "Grace Hopper — Staff Engineer" in rendered
+    assert "Staff Engineer, " not in rendered

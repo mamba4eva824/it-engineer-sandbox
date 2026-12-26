@@ -420,7 +420,7 @@ def main():
 
     if args.report:
         report = generate_report(drift, mode_name)
-        report_dir = Path(__file__).parent.parent.parent / "docs" / "reports"
+        report_dir = Path(__file__).parent.parent.parent / "public-docs" / "reports"
         report_dir.mkdir(parents=True, exist_ok=True)
         date_str = datetime.now().strftime("%Y-%m-%d")
         report_path = report_dir / f"groups-audit-{date_str}.md"

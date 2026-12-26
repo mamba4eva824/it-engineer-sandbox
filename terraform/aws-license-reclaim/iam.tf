@@ -47,7 +47,6 @@ data "aws_iam_policy_document" "lambda_secrets" {
         "${var.slack_bot_token_secret_arn}-*",
       ],
       [for s in aws_secretsmanager_secret.read : s.arn],
-      [for s in aws_secretsmanager_secret.read : "${s.arn}-*"],
     )
   }
 }
@@ -72,4 +71,18 @@ resource "aws_iam_role_policy" "lambda_dynamodb" {
   name   = "${var.name_prefix}-dynamodb"
   role   = aws_iam_role.lambda_exec.id
   policy = data.aws_iam_policy_document.lambda_dynamodb.json
+}
+
+data "aws_iam_policy_document" "lambda_dlq" {
+  statement {
+    effect    = "Allow"
+    actions   = ["sqs:SendMessage"]
+    resources = [aws_sqs_queue.scanner_dlq.arn]
+  }
+}
+
+resource "aws_iam_role_policy" "lambda_dlq" {
+  name   = "${var.name_prefix}-dlq"
+  role   = aws_iam_role.lambda_exec.id
+  policy = data.aws_iam_policy_document.lambda_dlq.json
 }

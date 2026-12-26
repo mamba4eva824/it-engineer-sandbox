@@ -33,7 +33,7 @@ from googleapiclient.errors import HttpError
 
 from _licensing import (
     DEFAULT_PRODUCT_IDS,
-    GWS_DOMAIN,
+    get_domain,
     get_service,
     list_all_assignments,
 )
@@ -41,10 +41,10 @@ from _licensing import (
 load_dotenv()
 
 
-def unassign(service, product_id: str, sku_id: str, user_id: str, dry_run=False):
+def unassign(service, product_id: str, sku_id: str, user_id: str, dry_run=False) -> tuple[bool, str | None]:
     if dry_run:
         print(f"  [DRY RUN] Would unassign {sku_id} from {user_id}")
-        return True
+        return True, None
     try:
         service.licenseAssignments().delete(
             productId=product_id,
@@ -52,10 +52,11 @@ def unassign(service, product_id: str, sku_id: str, user_id: str, dry_run=False)
             userId=user_id,
         ).execute()
         print(f"  Unassigned {sku_id} from {user_id}")
-        return True
+        return True, None
     except HttpError as e:
-        print(f"  FAILED {sku_id} / {user_id}: {e}")
-        return False
+        err = str(e)
+        print(f"  FAILED {sku_id} / {user_id}: {err}")
+        return False, err
 
 
 def load_exempt_file(path: Path) -> set[str]:
@@ -80,10 +81,11 @@ def generate_report(assignments, actions, dry_run):
     exempt = [a for a in actions if a["status"] == "exempt"]
     failed = [a for a in actions if a["status"] == "failed"]
 
+    domain = get_domain()
     lines = [
         "# License Unassignment Report",
         f"\n**Generated:** {timestamp}",
-        f"**Domain:** {GWS_DOMAIN}",
+        f"**Domain:** {domain}",
         f"**Mode:** {'DRY RUN' if dry_run else 'LIVE'}",
         f"**Total assignments found:** {len(assignments)}",
         f"**Unassigned:** {len(unassigned)}",
@@ -161,10 +163,11 @@ def main():
         exempt |= load_exempt_file(Path(args.exempt_file))
 
     product_ids = args.product_id or DEFAULT_PRODUCT_IDS
+    domain = get_domain()
 
     print("Workspace License Unassignment")
     print(f"Admin: {args.admin_email}")
-    print(f"Domain: {GWS_DOMAIN}")
+    print(f"Domain: {domain}")
     print(f"Products: {', '.join(product_ids)}")
     print(f"Exempt: {', '.join(sorted(exempt)) if exempt else '(none — will unassign all)'}")
     if args.dry_run:
@@ -178,7 +181,7 @@ def main():
     all_assignments = []
     for pid in product_ids:
         print(f"Listing assignments for product {pid}...")
-        assignments = list_all_assignments(service, pid, GWS_DOMAIN)
+        assignments = list_all_assignments(service, pid, domain)
         print(f"  Found {len(assignments)} assignments")
         all_assignments.extend(assignments)
 
@@ -194,8 +197,11 @@ def main():
             print(f"  KEEP  {a['userId']} ({a['skuName']})")
             actions.append({**a, "status": "exempt"})
             continue
-        ok = unassign(service, a["productId"], a["skuId"], a["userId"], args.dry_run)
-        actions.append({**a, "status": "unassigned" if ok else "failed"})
+        ok, err = unassign(service, a["productId"], a["skuId"], a["userId"], args.dry_run)
+        entry = {**a, "status": "unassigned" if ok else "failed"}
+        if err:
+            entry["error"] = err
+        actions.append(entry)
 
     # Summary
     unassigned = sum(1 for a in actions if a["status"] == "unassigned")
@@ -210,7 +216,7 @@ def main():
 
     if args.report:
         report = generate_report(all_assignments, actions, args.dry_run)
-        report_dir = Path(__file__).parent.parent.parent / "docs" / "reports"
+        report_dir = Path(__file__).parent.parent.parent / "public-docs" / "reports"
         report_dir.mkdir(parents=True, exist_ok=True)
         date_str = datetime.now().strftime("%Y-%m-%d")
         report_path = report_dir / f"license-unassign-{date_str}.md"

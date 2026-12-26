@@ -52,12 +52,3 @@ resource "aws_lambda_function" "onboarding_workflow" {
 
   depends_on = [aws_cloudwatch_log_group.lambda]
 }
-
-# Allow EventBridge Scheduler to invoke this Lambda.
-resource "aws_lambda_permission" "allow_scheduler" {
-  statement_id  = "AllowSchedulerInvoke"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.onboarding_workflow.function_name
-  principal     = "scheduler.amazonaws.com"
-  source_arn    = aws_scheduler_schedule.daily.arn
-}

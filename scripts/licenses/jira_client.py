@@ -139,8 +139,10 @@ def scan_jira(
         ),
         None,
     )
-    hit = exact or (matches[0] if matches else None)
-    # Account-exists: any result for the query counts; prefer exact email when present.
+    hit = exact
+    if not hit and len(matches) == 1 and not (matches[0].get("emailAddress") or "").strip():
+        hit = matches[0]
+    # Prefer exact email match; only allow a single privacy-redacted result (empty emailAddress).
     if hit:
         result = finding(
             app="jira",

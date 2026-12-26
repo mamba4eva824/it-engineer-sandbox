@@ -81,7 +81,7 @@ _ddb.create_table(
     BillingMode="PAY_PER_REQUEST",
 )
 
-import handler  # noqa: E402
+import handler  # noqa: E402, F401  # imported after moto setup to bind mocked clients
 
 WEBHOOK_SECRET = "test-shared-secret"
 GATEWAY = f"https://api.atlassian.com/ex/jira/{TEST_CLOUD_ID}"

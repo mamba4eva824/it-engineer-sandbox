@@ -4,10 +4,8 @@ from __future__ import annotations
 
 import os
 
-from dashboard.collectors._imports import load_script_module
 from dashboard.collectors._utils import CollectorError, build_license_card
-
-_gws = load_script_module("scripts/gws/_licensing.py", "dashboard_gws_licensing")
+from scripts.gws import _licensing as _gws
 
 
 def _gws_service():
@@ -25,10 +23,17 @@ def _format_sku_detail(assignments: list[dict]) -> str | None:
     return "; ".join(parts)
 
 
-def collect_gws_product(service_id: str, label: str, product_id: str, purchased: int | None) -> dict:
+def collect_gws_product(
+    service_id: str,
+    label: str,
+    product_id: str,
+    purchased: int | None,
+    *,
+    service=None,
+) -> dict:
     try:
-        service = _gws_service()
-        assignments = _gws.list_all_assignments(service, product_id, _gws.GWS_DOMAIN)
+        client = service if service is not None else _gws_service()
+        assignments = _gws.list_all_assignments(client, product_id, _gws.get_domain())
         used = _gws.count_unique_users(assignments)
         detail = _format_sku_detail(assignments)
         return build_license_card(service_id, label, used, purchased, detail=detail)

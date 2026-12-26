@@ -18,7 +18,9 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from moto import mock_aws
 
 _HANDLER_DIR = Path(__file__).resolve().parent.parent
+_SHARED_DIR = _HANDLER_DIR.parent / "_shared"
 sys.path.insert(0, str(_HANDLER_DIR))
+sys.path.insert(0, str(_SHARED_DIR))
 
 TEST_REGION = "us-west-1"
 TEST_OKTA_ORG = "https://test.okta.com"
@@ -64,12 +66,19 @@ _sm.create_secret(Name=SECRET_NAMES["OKTA_API_PRIVATE_KEY_SECRET_NAME"], SecretS
 
 # Module load happens here — fixtures above must be ready.
 import handler  # noqa: E402
+import slack_util  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_slack_cache():
+    slack_util.clear_channel_cache()
+    yield
+    slack_util.clear_channel_cache()
 
 
 @pytest.fixture
 def reset_token_cache():
-    handler._okta_token_cache["token"] = None
-    handler._okta_token_cache["expires_at"] = 0
+    handler._okta_token_cache.clear()
     yield
 
 

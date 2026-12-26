@@ -294,7 +294,7 @@ def main():
     if args.use_activation_email and not has_plus_subaddress(login):
         print(f"WARNING: --use-activation-email is set, but {login} has no '+' subaddress.")
         print(f"         Activation mail will go to {login}, which has no real mailbox.")
-        print(f"         Continuing — set --email chris+<tag>@ohmgym.com to route to your Gmail.")
+        print("         Continuing — set --email chris+<tag>@ohmgym.com to route to your Gmail.")
         print()
 
     print(f"Joiner workflow — name={full_name}  login={login}  dept={args.department}")
@@ -353,13 +353,13 @@ def main():
     activation_url = ""
     if args.dry_run:
         if args.use_activation_email:
-            print(f"  [DRY RUN] Would POST /api/v1/users?activate=false (no credentials):")
+            print("  [DRY RUN] Would POST /api/v1/users?activate=false (no credentials):")
             print(f"  {json.dumps({'profile': profile}, indent=2)}")
-            print(f"  [DRY RUN] Then POST /users/<id>/lifecycle/activate?sendEmail=true")
+            print("  [DRY RUN] Then POST /users/<id>/lifecycle/activate?sendEmail=true")
             print(f"  [DRY RUN] Activation email would arrive at {login}'s inbox.")
         else:
             redacted = {"profile": profile, "credentials": {"password": {"value": "<redacted>"}}}
-            print(f"  [DRY RUN] Would POST /api/v1/users?activate=true:")
+            print("  [DRY RUN] Would POST /api/v1/users?activate=true:")
             print(f"  {json.dumps(redacted, indent=2)}")
     elif args.use_activation_email:
         status, detail = okta_provision.create_user_staged(okta_session, profile)
@@ -385,12 +385,25 @@ def main():
             else:
                 print(f"  FAILED activation email: {adetail}")
                 sys.exit(3)
+    else:
+        password = okta_provision.generate_password()
+        status, detail = okta_provision.create_user(okta_session, profile, password)
+        if status == "created":
+            user_id = detail
+            okta_user_created = True
+            print(f"  Created: {login}  id={user_id}")
+        elif status == "exists":
+            print(f"  Skipped (race): {login} — user appeared between pre-flight and POST.")
+        else:
+            print(f"  FAILED: {detail}")
+            sys.exit(3)
 
     # Welcome-sent audit post to #joiner-it-ops, fired immediately after the
-    # activation email is dispatched. Uses the bot token; falls back to a
-    # skipped-with-reason result if the bot can't reach the channel.
+    # activation email is dispatched (unless --skip-slack is set).
     welcome_post = {"skipped": True, "reason": "no_activation_email"}
-    if activation_email_sent or args.dry_run:
+    if args.skip_slack:
+        welcome_post = {"skipped": True, "reason": "--skip-slack"}
+    elif activation_email_sent or (args.dry_run and args.use_activation_email):
         bot_session = slack_notify.bot_session_if_configured()
         welcome_post = slack_notify.post_joiner_welcome_sent(
             bot_session, full_name, login, args.department, args.role_title,
@@ -405,18 +418,6 @@ def main():
         else:
             print(f"  Welcome post → #{slack_notify.JOINER_CHANNEL} "
                   f"(channel={welcome_post.get('channel')}, ts={welcome_post.get('ts')})")
-    else:
-        password = okta_provision.generate_password()
-        status, detail = okta_provision.create_user(okta_session, profile, password)
-        if status == "created":
-            user_id = detail
-            okta_user_created = True
-            print(f"  Created: {login}  id={user_id}")
-        elif status == "exists":
-            print(f"  Skipped (race): {login} — user appeared between pre-flight and POST.")
-        else:
-            print(f"  FAILED: {detail}")
-            sys.exit(3)
     print()
 
     # --- Step 4: wait for group rule -------------------------------------
@@ -479,13 +480,13 @@ def main():
         LOGS_DIR.mkdir(exist_ok=True)
         ts = datetime.now().strftime("%Y%m%d-%H%M%S")
         creds_path = LOGS_DIR / f"joiner-credentials-{ts}.json"
-        with open(creds_path, "w") as f:
+        fd = os.open(creds_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
             json.dump([{
                 "email": login,
                 "okta_user_id": user_id,
                 "password": password,
             }], f, indent=2)
-        creds_path.chmod(0o600)
         print(f"Credentials written to {creds_path.relative_to(REPO_ROOT)} (mode 600)")
         print()
 

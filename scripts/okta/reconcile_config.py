@@ -106,10 +106,9 @@ def fetch_live_app_assignments(session, id_to_name: dict[str, str]) -> dict[str,
             continue
         app_id = app["id"]
         label = app.get("label", "")
-        groups_resp = session.get(api_url(f"/api/v1/apps/{app_id}/groups"), timeout=15)
-        groups_resp.raise_for_status()
+        groups = list(paginate(session, api_url(f"/api/v1/apps/{app_id}/groups"), params={"limit": 200}))
         group_names = sorted(
-            id_to_name[g["id"]] for g in groups_resp.json()
+            id_to_name[g["id"]] for g in groups
             if g["id"] in id_to_name  # only OKTA_GROUP-typed; skip APP_GROUP/BUILT_IN
         )
         apps[label] = {"id": app_id, "groups": group_names}
@@ -293,6 +292,9 @@ def apply_groups(session, drift: dict, dry_run: bool) -> tuple[int, dict[str, st
         # We need the id; fetch on demand
         resp = session.get(api_url("/api/v1/groups"),
                            params={"q": m["name"], "limit": 10}, timeout=15)
+        if resp.status_code >= 300:
+            print(f"  FAILED lookup group {m['name']}: HTTP {resp.status_code} {resp.text}")
+            continue
         hit = next((g for g in resp.json()
                     if g.get("type") == "OKTA_GROUP"
                     and g.get("profile", {}).get("name") == m["name"]), None)
@@ -364,7 +366,10 @@ def apply_rules(session, drift: dict, live_rules: dict[str, dict],
         target_ids = [name_to_id[g] for g in m["desired"].get("assignUserToGroups", [])
                       if g in name_to_id]
         # Rules can only be updated when INACTIVE
-        session.post(api_url(f"/api/v1/groups/rules/{rule['id']}/lifecycle/deactivate"), timeout=15)
+        deact = session.post(api_url(f"/api/v1/groups/rules/{rule['id']}/lifecycle/deactivate"), timeout=15)
+        if deact.status_code >= 300:
+            print(f"  FAILED deactivate rule {name}: HTTP {deact.status_code} {deact.text}")
+            continue
         body = {
             "type": "group_rule",
             "name": name,
@@ -379,8 +384,10 @@ def apply_rules(session, drift: dict, live_rules: dict[str, dict],
             print(f"  FAILED update rule {name}: HTTP {upd.status_code} {upd.text}")
             continue
         if m["desired"].get("status", "ACTIVE") == "ACTIVE":
-            session.post(api_url(f"/api/v1/groups/rules/{rule['id']}/lifecycle/activate"),
-                         timeout=15)
+            act = session.post(api_url(f"/api/v1/groups/rules/{rule['id']}/lifecycle/activate"),
+                               timeout=15)
+            if act.status_code >= 300:
+                print(f"  WARN: rule {name} updated but left INACTIVE: {act.text}")
         print(f"  Updated rule: {name}")
         changes += 1
     return changes
@@ -495,8 +502,13 @@ def generate_report(schema_drift, group_drift, rule_drift, app_drift, desired_me
         lines.append("")
 
     section("Missing profile attributes", schema_drift["missing"])
+    section("Mismatched profile attributes", schema_drift["mismatched"])
     section("Missing groups", group_drift["missing"])
+    section("Group description mismatches",
+            [f"{m['name']}: desired={m['desired']!r} live={m['live']!r}"
+             for m in group_drift["description_mismatch"]])
     section("Missing group rules", rule_drift["missing"])
+    section("Mismatched group rules", [m["name"] for m in rule_drift["mismatched"]])
     section("Missing app assignments",
             [f"{a}: {g}" for a, g in app_drift["missing"]])
     section("Extra groups in tenant (not deleted by reconcile)", group_drift["extra"])
@@ -518,11 +530,15 @@ def generate_report(schema_drift, group_drift, rule_drift, app_drift, desired_me
 def main():
     parser = argparse.ArgumentParser(description="Reconcile Okta RBAC against desired-state.json")
     parser.add_argument("--in", dest="infile", default=str(DEFAULT_IN), help="Desired-state JSON path")
+    parser.add_argument("--audit", action="store_true", help="Audit drift only (default mode)")
     parser.add_argument("--apply", action="store_true", help="Remediate drift (no deletion)")
     parser.add_argument("--dry-run", action="store_true", help="With --apply, preview without writing")
     parser.add_argument("--report", action="store_true",
-                        help="Write markdown drift report to docs/reports/")
+                        help="Write markdown drift report to public-docs/reports/")
     args = parser.parse_args()
+
+    if args.audit and args.apply:
+        parser.error("Use either --audit or --apply, not both.")
 
     desired = load_desired(Path(args.infile))
 
@@ -562,10 +578,8 @@ def main():
 
         g_changes, created_ids = apply_groups(session, group_drift, args.dry_run)
 
-        # Rebuild name_to_id: existing live groups + newly-created ones
         name_to_id = {g["name"]: g["id"] for g in live_groups.values()}
         name_to_id.update(created_ids)
-        # For dry-run, stub ids for newly-"created" groups so rule-apply can show intended targets
         if args.dry_run:
             for name in group_drift["missing"]:
                 name_to_id.setdefault(name, f"DRY_RUN_ID_FOR_{name}")
@@ -577,10 +591,10 @@ def main():
               f"({s_changes} schema, {g_changes} group, {r_changes} rule, "
               f"{a_changes} app assignment)")
 
-    if args.report or args.apply:
+    if args.report or (args.apply and not args.dry_run):
         report = generate_report(schema_drift, group_drift, rule_drift, app_drift, desired, changes_applied)
         REPORTS_DIR.mkdir(parents=True, exist_ok=True)
-        date_str = datetime.now().strftime("%Y-%m-%d-%H%M")
+        date_str = datetime.now(timezone.utc).strftime("%Y-%m-%d-%H%M")
         report_path = REPORTS_DIR / f"okta-rbac-foundation-{date_str}.md"
         report_path.write_text(report)
         print(f"\nReport saved: {report_path}")

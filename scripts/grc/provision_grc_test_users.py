@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Provision GRC users from config/okta/grc_test_users.json.
 
-Bryan Wong persona uses weinreichchris@gmail.com as login/email (Claude Desktop
-Google OAuth) with firstName/lastName set independently. managerEmail is omitted
-to avoid the @ohmgym.com pattern constraint on external emails.
+Bryan Wong persona uses the email configured in grc_test_users.json with
+firstName/lastName set independently. managerEmail is omitted to avoid the
+@ohmgym.com pattern constraint on external emails.
 
 Usage:
   python scripts/grc/provision_grc_test_users.py --dry-run
@@ -14,8 +14,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import secrets
-import string
 import sys
 import time
 from pathlib import Path

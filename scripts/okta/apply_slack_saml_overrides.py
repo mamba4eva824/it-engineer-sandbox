@@ -117,7 +117,7 @@ def main():
 
     new_signon = r.json().get("settings", {}).get("signOn", {})
     print("Okta confirmed new signOn block:")
-    print(json.dumps({k: new_signon.get(k) for k in planned_overrides.keys()}, indent=2))
+    print(json.dumps({k: new_signon.get(k) for k in planned_overrides}, indent=2))
     print()
     print("Done. Next: incognito sign-in as samantha.anderson@ohmgym.com and click the Slack tile.")
 

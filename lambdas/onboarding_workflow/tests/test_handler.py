@@ -272,8 +272,28 @@ def test_handler_returns_summary_on_partial_failure(reset_token_cache, empty_aud
 
 def test_okta_search_failure_raises(reset_token_cache, empty_audit_table):
     """If the Okta search HTTP call fails, the Lambda raises so CloudWatch records an error."""
+    import requests
+
     with requests_mock.Mocker() as rm:
         _mock_okta_token(rm)
         rm.get(f"{OKTA_BASE}/api/v1/users", status_code=502, json={"errorSummary": "bad gateway"})
-        with pytest.raises(Exception):
+        with pytest.raises(requests.HTTPError):
             handler.lambda_handler({}, None)
+
+
+def test_override_date_rejects_full_timestamp():
+    with pytest.raises(ValueError, match="YYYY-MM-DD"):
+        handler._today_pt("2026-05-14T16:00:00Z")
+
+
+def test_summary_handles_partial_role_department_without_keyerror():
+    text, blocks = handler._build_batch_summary_blocks(
+        TODAY,
+        [{"first_name": "Ada", "last_name": "Lovelace", "department": "Engineering", "login": "ada@ohmgym.com"}],
+        [],
+        [],
+        "run-1",
+    )
+    assert "Ada Lovelace — Engineering" in json.dumps(blocks, ensure_ascii=False)
+    assert ", Engineering" not in json.dumps(blocks, ensure_ascii=False)
+    assert "1 activated" in text

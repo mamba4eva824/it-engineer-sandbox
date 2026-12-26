@@ -13,6 +13,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -22,7 +23,11 @@ sys.path.insert(0, str(REPO_ROOT / "scripts" / "okta"))
 from _client import api_url, get_session, paginate  # noqa: E402
 
 GROUP_NAME = "access-jml-audit"
-DEFAULT_EMAILS = ("weinreichchris@gmail.com",)
+
+
+def _default_emails() -> list[str]:
+    raw = os.getenv("GRC_AUDIT_EMAILS", "")
+    return [e.strip() for e in raw.split(",") if e.strip()]
 
 
 def find_group_id(session, name: str) -> str:
@@ -44,11 +49,10 @@ def find_user_id(session, login: str) -> str | None:
 
 
 def is_member(session, group_id: str, user_id: str) -> bool:
-    resp = session.get(
-        api_url(f"/api/v1/groups/{group_id}/users/{user_id}"),
-        timeout=15,
-    )
-    return resp.status_code == 200
+    for group in paginate(session, api_url(f"/api/v1/users/{user_id}/groups"), params={"limit": 200}):
+        if group.get("id") == group_id:
+            return True
+    return False
 
 
 def assign_member(session, group_id: str, user_id: str) -> None:
@@ -65,7 +69,10 @@ def main() -> None:
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
-    emails = args.emails or list(DEFAULT_EMAILS)
+    emails = args.emails or _default_emails()
+    if not emails:
+        print("ERROR: pass --email or set GRC_AUDIT_EMAILS in .env")
+        sys.exit(1)
 
     if args.dry_run:
         print(f"Would assign to '{GROUP_NAME}': {', '.join(emails)}")

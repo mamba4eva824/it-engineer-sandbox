@@ -87,7 +87,11 @@ def main() -> int:
             ok += 1
             continue
 
-        refreshed = session.get(api_url(f"/api/v1/users/{uid}"), timeout=15).json()
+        ref_resp = session.get(api_url(f"/api/v1/users/{uid}"), timeout=15)
+        if ref_resp.status_code >= 300:
+            print(f"  FAILED fetch user: HTTP {ref_resp.status_code} {ref_resp.text[:200]}")
+            continue
+        refreshed = ref_resp.json()
         profile = dict(refreshed.get("profile") or {})
         profile["startDate"] = args.start_date
         profile.pop("endDate", None)
@@ -96,13 +100,20 @@ def main() -> int:
             print(f"  FAILED profile update: HTTP {ur.status_code} {ur.text[:200]}")
             continue
 
-        session.delete(api_url(f"/api/v1/users/{uid}/sessions"), timeout=10)
+        sr = session.delete(api_url(f"/api/v1/users/{uid}/sessions"), timeout=10)
+        if sr.status_code not in (200, 204, 404):
+            print(f"  WARN revoke sessions: HTTP {sr.status_code} {sr.text[:200]}")
         dr = session.post(api_url(f"/api/v1/users/{uid}/lifecycle/deactivate"), timeout=30)
         if dr.status_code not in (200, 204):
             print(f"  FAILED deactivate: HTTP {dr.status_code} {dr.text[:200]}")
             continue
 
-        final = session.get(api_url(f"/api/v1/users/{uid}"), timeout=15).json()
+        fin_resp = session.get(api_url(f"/api/v1/users/{uid}"), timeout=15)
+        if fin_resp.status_code >= 300:
+            print(f"  WARN verify fetch: HTTP {fin_resp.status_code} {fin_resp.text[:200]}")
+            ok += 1
+            continue
+        final = fin_resp.json()
         print(
             f"  Ready: status={final.get('status')} "
             f"startDate={final.get('profile', {}).get('startDate')} "

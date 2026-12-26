@@ -7,5 +7,5 @@ okta_api_client_id_secret_arn   = "arn:aws:secretsmanager:us-west-1:ACCOUNT:secr
 okta_api_key_id_secret_arn      = "arn:aws:secretsmanager:us-west-1:ACCOUNT:secret:ohmgym-jml/okta-api-key-id-XXXXXX"
 okta_api_private_key_secret_arn = "arn:aws:secretsmanager:us-west-1:ACCOUNT:secret:ohmgym-jml/okta-api-private-key-XXXXXX"
 
-okta_org_url = "https://integrator-2367542.okta.com"
+okta_org_url = "https://your-tenant.okta.com"
 alarm_email  = "ops@example.com"

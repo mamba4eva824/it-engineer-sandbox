@@ -7,7 +7,6 @@ A successful deactivate also emits `leaver.completed`. That event starts the lic
 | Script | Purpose | When to use |
 |---|---|---|
 | `set_end_date.py` | Set `profile.endDate` on user(s) by login, user id, or full name | Before manual invoke or scheduler run |
-| `seed_active_user.py` | Thin wrapper around `set_end_date.py` for smoke-test prep | Same as `set_end_date.py` (naming parity with onboarding `seed_staged_user.py`) |
 | `invoke_offboarding_workflow.py` | Manually invoke the Lambda + optionally tail CloudWatch logs | Phase 1 demo, development, investigations |
 | `replay_batch_deactivation.py` | Re-run the batch for any past date via `event.override_date` | Operator remediation when a 5 PM run failed |
 | `restage_for_onboarding.py` | Reactivate DEPROVISIONED users for Phase 2 onboarding retest | After Phase 1 offboard, before `invoke_onboarding_workflow.py` |
@@ -16,7 +15,7 @@ A successful deactivate also emits `leaver.completed`. That event starts the lic
 
 | Onboarding (`scripts/onboarding/`) | Offboarding (`scripts/offboarding/`) |
 |---|---|
-| `seed_staged_user.py` — create STAGED user + `startDate` | `set_end_date.py` / `seed_active_user.py` — set `endDate` on existing ACTIVE user |
+| `seed_staged_user.py` — create STAGED user + `startDate` | `set_end_date.py` — set `endDate` on existing ACTIVE user |
 | `invoke_onboarding_workflow.py` | `invoke_offboarding_workflow.py` |
 | `replay_batch_activation.py` | `replay_batch_deactivation.py` |
 

@@ -193,7 +193,7 @@ End state matches expectations. Lifecycle proven both directions.
           {"Errors":{"description":"user_creation_failed (username=...)","code":500}}
 ```
 
-**Root cause:** Slack Developer Sandbox enforces an **8-active-user seat cap** (per ADR-006 in `okta_workato_zendesk_slack.md`). At the moment of failure, the active user count was already at 8:
+**Root cause:** Slack Developer Sandbox enforces an **8-active-user seat cap**. At the moment of failure, the active user count was already at 8:
 
 ```
 1. chris@ohmgym.com (you, the owner)
@@ -251,7 +251,7 @@ For now: the seed is sized to fit the cap. Don't try to provision all department
 - **Direct Python SCIM client** — currently using Okta's built-in SCIM push. Phase 2 `joiner.py` may need direct calls to `api.slack.com/scim/v2/Users` to control role/group mapping during provisioning. Requires `admin` scope on the Slack token (Org-Owner-gated install).
 - **Slack Group Push (`@product` style User Groups)** — `GROUP_PUSH` is already enabled on the Okta OIN app. Pushing the Engineering/Product/Data/IT-Ops groups as Slack User Groups (not just Members) is a one-click extension. Phase 2.3.
 
-### New ADR candidates for `okta_workato_zendesk_slack.md`
+### New ADR candidates
 
 - **ADR-009: SCIM is the deprovisioning mechanism, not custom code.** Phase 3.4 `leaver.py` should remove an Okta user from the relevant access groups; SCIM does the rest. No `slack.deactivate_user()` Python call needed.
 - **ADR-010: Audit-log-driven verification for SaaS seat caps.** When a SaaS connector returns a generic error, count active users in its audit log to disambiguate. Bake this into `joiner.py`'s pre-flight check so we don't hit blind SCIM 500s in production.

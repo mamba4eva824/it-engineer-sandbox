@@ -116,20 +116,25 @@ def okta_find_user(session, email: str) -> dict:
     return hits[0]
 
 
-def okta_update_department(session, user_id: str, new_department: str, dry_run: bool) -> None:
-    """POST a profile patch that sets department. Group rules handle the rest."""
+def okta_update_department(
+    session, user_id: str, new_department: str, dry_run: bool, new_manager: str | None = None
+) -> None:
+    """POST a profile patch that sets department (and optionally managerEmail)."""
+    patch: dict[str, str] = {"department": new_department}
+    if new_manager:
+        patch["managerEmail"] = new_manager
     if dry_run:
-        print(f"  [DRY RUN] Would POST /api/v1/users/{user_id} with profile.department={new_department!r}")
+        print(f"  [DRY RUN] Would POST /api/v1/users/{user_id} with profile={patch!r}")
         return
     resp = session.post(
         okta_client.api_url(f"/api/v1/users/{user_id}"),
-        json={"profile": {"department": new_department}},
+        json={"profile": patch},
         timeout=15,
     )
     if resp.status_code >= 300:
         print(f"  FAILED Okta profile update: HTTP {resp.status_code} {resp.text[:300]}")
         sys.exit(3)
-    print(f"  Okta profile updated: department={new_department}")
+    print(f"  Okta profile updated: {patch}")
 
 
 def okta_group_memberships(session, user_id: str) -> list[str]:
@@ -198,13 +203,26 @@ def gws_move_user(service, email: str, new_department: str, dry_run: bool) -> st
 # --------------------------------------------------------------------------
 
 def slack_notify_manager(
-    session, manager_email: str, user_name: str, old_dept: str, new_dept: str, dry_run: bool
+    session,
+    manager_email: str,
+    user_name: str,
+    old_dept: str,
+    new_dept: str,
+    dry_run: bool,
+    *,
+    manager_changed: bool = False,
 ) -> dict:
-    """DM the new manager. Gracefully handles the case where manager_email isn't a Slack user."""
-    text = (
-        f"{user_name} just joined your team from {old_dept}. "
-        f"Their access has been updated."
-    )
+    """DM the manager (new manager if changed, else existing manager)."""
+    if manager_changed:
+        text = (
+            f"{user_name} just joined your team ({new_dept}) from {old_dept}. "
+            f"Their access has been updated."
+        )
+    else:
+        text = (
+            f"{user_name} moved from {old_dept} to {new_dept}. "
+            f"Their access has been updated."
+        )
     if dry_run:
         print(f"  [DRY RUN] Would DM {manager_email}: {text!r}")
         return {"skipped": False, "dry_run": True, "text": text}
@@ -228,9 +246,6 @@ def slack_post_audit(
     if dry_run:
         print(f"  [DRY RUN] Would post to #{AUDIT_CHANNEL_NAME}: {text!r}")
         return {"skipped": False, "dry_run": True, "text": text}
-    # Resolve channel id with the user/admin session (admin.conversations.search)
-    # then post with the bot session when available. The bot token is installed
-    # to the workspace that owns #it-ops-audit, which the user token isn't.
     post_session = bot_session if bot_session is not None else session
     try:
         if AUDIT_CHANNEL_ID:
@@ -264,6 +279,7 @@ def main():
     parser = argparse.ArgumentParser(description="Run the Mover workflow for a single user.")
     parser.add_argument("--user", required=True, help="User's email/login (e.g., sarah.chen@ohmgym.com)")
     parser.add_argument("--new-department", required=True, help=f"One of: {sorted(VALID_DEPARTMENTS)}")
+    parser.add_argument("--new-manager", help="Optional new manager email (updates profile.managerEmail).")
     parser.add_argument("--dry-run", action="store_true", help="Print the plan; make no writes.")
     parser.add_argument("--skip-gws", action="store_true", help="Skip the GWS OU move step.")
     parser.add_argument("--skip-slack", action="store_true", help="Skip the Slack DM + audit post.")
@@ -292,20 +308,22 @@ def main():
     user_id = user["id"]
     profile = user.get("profile", {})
     old_department = profile.get("department", "UNKNOWN")
-    manager_email = profile.get("managerEmail", "")
+    old_manager = profile.get("managerEmail", "")
+    manager_email = args.new_manager or old_manager
+    manager_changed = bool(args.new_manager and args.new_manager.lower() != old_manager.lower())
     full_name = f"{profile.get('firstName', '')} {profile.get('lastName', '')}".strip() or args.user
 
-    if old_department == args.new_department:
+    if old_department == args.new_department and not manager_changed:
         print(f"  No-op: user is already in {args.new_department}. Exiting.")
         sys.exit(0)
     if old_department not in VALID_DEPARTMENTS:
         print(f"  WARN: old department {old_department!r} isn't in the known set; "
-              f"group-rule wait step will be best-effort.")
+              "group-rule wait step will be best-effort.")
 
     print(f"  Okta user: {full_name}  id={user_id}")
     print(f"  Transition: {old_department} -> {args.new_department}")
-    print(f"  New manager email (from profile.managerEmail): {manager_email or '(unset)'}")
-    okta_update_department(okta_session, user_id, args.new_department, args.dry_run)
+    print(f"  Manager email: {manager_email or '(unset)'}" + (" (updated)" if manager_changed else " (unchanged)"))
+    okta_update_department(okta_session, user_id, args.new_department, args.dry_run, args.new_manager)
     print()
 
     # --- Okta: wait for group rules to repropagate ------------------------
@@ -316,7 +334,7 @@ def main():
         group_reassigned = None
     elif old_department not in VALID_DEPARTMENTS:
         print(f"  Skipping poll: old department {old_department!r} unknown. "
-              f"Verify manually via `mcp__okta__list_group_users`.")
+              "Verify manually via `mcp__okta__list_group_users`.")
         group_reassigned = None
     else:
         ok = okta_wait_for_group_change(
@@ -327,7 +345,7 @@ def main():
             print(f"  Group rule reassignment confirmed within {args.group_rule_wait}s.")
         else:
             print(f"  WARN: group reassignment not confirmed within {args.group_rule_wait}s. "
-                  f"Proceeding anyway; SCIM push to Slack should still happen eventually.")
+                  "Proceeding anyway; SCIM push to Slack should still happen eventually.")
     print()
 
     # --- GWS: OU move -----------------------------------------------------
@@ -346,11 +364,17 @@ def main():
     if args.skip_slack:
         print("Step 4 & 5: Slack notifications — skipped (--skip-slack).")
     else:
-        slack_session = slack_client.get_session()
-        print("Step 4: Slack — DM the new manager")
+        slack_session = None if args.dry_run else slack_client.get_session()
+        print("Step 4: Slack — DM the manager")
         if manager_email:
             dm_result = slack_notify_manager(
-                slack_session, manager_email, full_name, old_department, args.new_department, args.dry_run
+                slack_session,
+                manager_email,
+                full_name,
+                old_department,
+                args.new_department,
+                args.dry_run,
+                manager_changed=manager_changed,
             )
         else:
             print(f"  Skipped: profile.managerEmail is empty for {args.user}.")
@@ -358,7 +382,7 @@ def main():
         print()
 
         print(f"Step 5: Slack — post to #{AUDIT_CHANNEL_NAME}")
-        bot_session = slack_post.bot_session_if_configured()
+        bot_session = None if args.dry_run else slack_post.bot_session_if_configured()
         if bot_session is not None:
             print("  Using SLACK_BOT_TOKEN for audit post (workspace-scoped identity).")
         audit_result = slack_post_audit(

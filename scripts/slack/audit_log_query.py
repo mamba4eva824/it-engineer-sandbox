@@ -27,8 +27,10 @@ import sys
 import time
 from pathlib import Path
 
+import requests
+
 sys.path.insert(0, str(Path(__file__).parent))
-from _client import SlackAPIError, get_session, paginate
+from _client import SlackAPIError, SlackConfigError, get_session, paginate
 
 
 def parse_since(s: str) -> int:
@@ -82,11 +84,12 @@ def main():
     params = {"limit": min(args.limit, 200), "oldest": parse_since(args.since)}
     if args.action:
         params["action"] = args.action
-    if args.actor:
-        # audit API filters by actor user id, not email — we post-filter below
-        pass
 
-    session = get_session()
+    try:
+        session = get_session()
+    except SlackConfigError as e:
+        print(f"ERROR: {e}")
+        sys.exit(1)
     print(f"Querying Slack audit log: since={args.since} action={args.action or 'ANY'} actor={args.actor or 'ANY'} limit={args.limit}")
     print()
 
@@ -99,17 +102,17 @@ def main():
                 actor_email = event.get("actor", {}).get("user", {}).get("email", "")
                 if actor_email.lower() != args.actor.lower():
                     continue
-            if args.entity:
-                if event.get("entity", {}).get("type") != args.entity:
-                    continue
+            if args.entity and event.get("entity", {}).get("type") != args.entity:
+                continue
             count += 1
             if args.raw:
                 print(json.dumps(event, indent=2))
                 print("---")
             else:
                 print(summarize(event))
-    except SlackAPIError as e:
-        print(f"\nERROR: Slack API rejected the query: {e.error}")
+    except (SlackAPIError, requests.HTTPError) as e:
+        detail = e.error if isinstance(e, SlackAPIError) else str(e)
+        print(f"\nERROR: Slack API rejected the query: {detail}")
         sys.exit(1)
 
     print()

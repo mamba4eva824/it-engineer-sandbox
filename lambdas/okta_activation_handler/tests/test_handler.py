@@ -140,3 +140,26 @@ def test_unwatched_event_type_still_skipped(reset_token_cache, event_factory):
 
     assert result["posted"] == []
     assert result["skipped"][0]["reason"] == "not_watched"
+
+
+def test_deny_outcome_event_is_skipped(reset_token_cache, event_factory):
+    deny_event = event_factory(outcome_result="DENY", login="deny@ohmgym.com")
+    with requests_mock.Mocker() as rm:
+        _mock_okta_token(rm)
+        _mock_slack(rm)
+        result = handler._handle_event_post(_wrap([deny_event]))
+
+    assert result["posted"] == []
+    assert result["skipped"][0]["reason"] == "outcome_deny"
+
+
+def test_non_dict_json_body_returns_400():
+    resp = handler.lambda_handler(
+        {
+            "requestContext": {"http": {"method": "POST"}},
+            "headers": {"authorization": "test-okta-shared-secret"},
+            "body": '["not", "an", "object"]',
+        },
+        None,
+    )
+    assert resp["statusCode"] == 400

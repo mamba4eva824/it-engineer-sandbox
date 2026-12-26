@@ -1,16 +1,8 @@
-"""Shared Okta Management API client used by every script in scripts/okta/.
+"""Shared Okta Management API client used by scripts/okta/ and dashboard/collectors/."""
 
-Handles the Private Key JWT client-credentials exchange against the API Services
-app defined by OKTA_CLIENT_ID / OKTA_PRIVATE_KEY / OKTA_KEY_ID in the project .env,
-then yields a `requests.Session` with Bearer-token auth applied.
-
-The token is fetched once per process and cached in memory. No on-disk caching
-here — the MCP server handles keychain caching for its own subprocess; scripts
-are short-lived and get a fresh token per run.
-"""
+from __future__ import annotations
 
 import os
-import sys
 import time
 import uuid
 from pathlib import Path
@@ -19,74 +11,95 @@ import jwt
 import requests
 from dotenv import load_dotenv
 
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+load_dotenv(REPO_ROOT / ".env")
 
-load_dotenv(Path(__file__).parent.parent.parent / ".env")
 
-OKTA_ORG_URL = os.getenv("OKTA_ORG_URL", "").rstrip("/")
-OKTA_CLIENT_ID = os.getenv("OKTA_CLIENT_ID", "")
-OKTA_PRIVATE_KEY = os.getenv("OKTA_PRIVATE_KEY", "")
-OKTA_KEY_ID = os.getenv("OKTA_KEY_ID", "")
-OKTA_SCOPES = os.getenv("OKTA_SCOPES", "").strip('"').strip()
+class OktaAuthError(RuntimeError):
+    """Raised when Okta credentials are missing or token exchange fails."""
+
+
+_token_cache: dict[str, object] = {"token": None, "scope": "", "expires_at": 0, "org": ""}
+
+
+def _cfg(name: str) -> str:
+    return os.getenv(name, "").strip().strip('"')
 
 
 def _require(name: str, value: str) -> str:
     if not value:
-        print(f"ERROR: {name} missing from .env")
-        sys.exit(1)
+        raise OktaAuthError(f"{name} missing from .env")
     return value
 
 
-def _private_key_pem() -> bytes:
-    pem = OKTA_PRIVATE_KEY.strip().strip('"')
+def _private_key_pem(raw_key: str) -> bytes:
+    pem = raw_key.strip().strip('"')
     if "\\n" in pem:
         pem = pem.replace("\\n", "\n")
     return pem.encode()
 
 
+def get_org_url() -> str:
+    return _cfg("OKTA_ORG_URL").rstrip("/")
+
+
+def clear_token_cache() -> None:
+    _token_cache.update({"token": None, "scope": "", "expires_at": 0, "org": ""})
+
+
 def get_access_token() -> tuple[str, str]:
-    """Exchange a Private Key JWT assertion for an Okta API access token.
+    """Exchange a Private Key JWT assertion for an Okta API access token (cached until exp - 60s)."""
+    org_url = _require("OKTA_ORG_URL", get_org_url())
+    client_id = _require("OKTA_CLIENT_ID", _cfg("OKTA_CLIENT_ID"))
+    private_key = _require("OKTA_PRIVATE_KEY", _cfg("OKTA_PRIVATE_KEY"))
+    key_id = _require("OKTA_KEY_ID", _cfg("OKTA_KEY_ID"))
+    scopes = _require("OKTA_SCOPES", _cfg("OKTA_SCOPES"))
 
-    Returns (access_token, scope_string). The scope string is what Okta actually
-    granted, which may be narrower than what we requested.
-    """
-    _require("OKTA_ORG_URL", OKTA_ORG_URL)
-    _require("OKTA_CLIENT_ID", OKTA_CLIENT_ID)
-    _require("OKTA_PRIVATE_KEY", OKTA_PRIVATE_KEY)
-    _require("OKTA_KEY_ID", OKTA_KEY_ID)
-    _require("OKTA_SCOPES", OKTA_SCOPES)
-
-    token_url = f"{OKTA_ORG_URL}/oauth2/v1/token"
     now = int(time.time())
+    if (
+        _token_cache["token"]
+        and _token_cache["org"] == org_url
+        and int(_token_cache["expires_at"]) - 60 > now
+    ):
+        return str(_token_cache["token"]), str(_token_cache["scope"])
+
+    token_url = f"{org_url}/oauth2/v1/token"
     assertion = jwt.encode(
         payload={
-            "iss": OKTA_CLIENT_ID,
-            "sub": OKTA_CLIENT_ID,
+            "iss": client_id,
+            "sub": client_id,
             "aud": token_url,
             "iat": now,
             "exp": now + 300,
             "jti": uuid.uuid4().hex,
         },
-        key=_private_key_pem(),
+        key=_private_key_pem(private_key),
         algorithm="RS256",
-        headers={"alg": "RS256", "kid": OKTA_KEY_ID},
+        headers={"alg": "RS256", "kid": key_id},
     )
     resp = requests.post(
         token_url,
         headers={"Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"},
         data={
             "grant_type": "client_credentials",
-            "scope": OKTA_SCOPES,
+            "scope": scopes,
             "client_assertion_type": "urn:ietf:params:oauth:client-assertion-type:jwt-bearer",
             "client_assertion": assertion,
         },
         timeout=10,
     )
     if resp.status_code != 200:
-        print(f"ERROR: token exchange failed: HTTP {resp.status_code}")
-        print(f"  {resp.text}")
-        sys.exit(1)
+        raise OktaAuthError(f"Okta token exchange failed: HTTP {resp.status_code} — {resp.text[:300]}")
     body = resp.json()
-    return body["access_token"], body.get("scope", "")
+    token = body["access_token"]
+    scope = body.get("scope", "")
+    _token_cache.update({
+        "token": token,
+        "scope": scope,
+        "expires_at": now + int(body.get("expires_in", 3600)),
+        "org": org_url,
+    })
+    return token, scope
 
 
 def get_session() -> tuple[requests.Session, str]:
@@ -102,7 +115,7 @@ def get_session() -> tuple[requests.Session, str]:
 
 
 def api_url(path: str) -> str:
-    return f"{OKTA_ORG_URL}{path}"
+    return f"{get_org_url()}{path}"
 
 
 def paginate(session: requests.Session, url: str, params: dict | None = None):
@@ -112,9 +125,8 @@ def paginate(session: requests.Session, url: str, params: dict | None = None):
     while next_url:
         resp = session.get(next_url, params=next_params, timeout=30)
         resp.raise_for_status()
-        for item in resp.json():
-            yield item
-        next_params = None  # already encoded in the Link header on subsequent calls
+        yield from resp.json()
+        next_params = None
         next_url = None
         for link in resp.headers.get("Link", "").split(","):
             link = link.strip()

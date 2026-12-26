@@ -5,6 +5,7 @@ secrets, cross-region replicas, or the old novatech-okta-hook naming.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -26,6 +27,8 @@ HANDLER_MODULES = (
     REPO_ROOT / "lambdas/onboarding_workflow/handler.py",
     REPO_ROOT / "lambdas/offboarding_workflow/handler.py",
     REPO_ROOT / "lambdas/okta_activation_handler/handler.py",
+    REPO_ROOT / "lambdas/license_scanner/handler.py",
+    REPO_ROOT / "lambdas/license_reclaim_broker/handler.py",
 )
 
 
@@ -57,7 +60,7 @@ def test_activation_stack_name_and_region_defaults() -> None:
     assert 'default     = "ohmgym-activation-workflow"' in variables
     assert 'default     = "us-west-1"' in variables
     assert "okta_webhook_secret_arn" in variables
-    assert "okta_webhook_secret =" not in variables  # values live in aws-secrets
+    assert not re.search(r'variable\s+"okta_webhook_secret"\s*\{', variables)  # values live in aws-secrets
 
 
 @pytest.mark.parametrize(

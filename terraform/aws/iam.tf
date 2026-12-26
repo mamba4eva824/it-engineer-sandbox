@@ -17,9 +17,20 @@ resource "aws_iam_role" "lambda_exec" {
   description        = "Execution role for the ohmgym-activation-workflow Lambda."
 }
 
-resource "aws_iam_role_policy_attachment" "lambda_basic" {
-  role       = aws_iam_role.lambda_exec.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+data "aws_iam_policy_document" "lambda_logs" {
+  statement {
+    effect  = "Allow"
+    actions = ["logs:CreateLogStream", "logs:PutLogEvents"]
+    resources = [
+      "${aws_cloudwatch_log_group.lambda.arn}:*",
+    ]
+  }
+}
+
+resource "aws_iam_role_policy" "lambda_logs" {
+  name   = "${var.name_prefix}-logs"
+  role   = aws_iam_role.lambda_exec.id
+  policy = data.aws_iam_policy_document.lambda_logs.json
 }
 
 data "aws_iam_policy_document" "secrets_read" {

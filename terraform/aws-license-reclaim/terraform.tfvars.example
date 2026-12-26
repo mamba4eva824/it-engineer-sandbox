@@ -3,7 +3,7 @@
 # slack_bot_token_secret_arn from: terraform -chdir=../aws-secrets output
 # (same ARN used by terraform/aws-offboarding).
 
-slack_bot_token_secret_arn = "arn:aws:secretsmanager:us-west-1:ACCOUNT:secret:ohmgym-jml/slack-bot-token-XXXXXX"
+slack_bot_token_secret_arn = "arn:aws:secretsmanager:us-west-1:123456789012:secret:ohmgym-jml/slack-bot-token-XXXXXX"
 
-jira_email  = "buffett.dev117@gmail.com"
+jira_email  = "ops@example.com"
 alarm_email = "ops@example.com"

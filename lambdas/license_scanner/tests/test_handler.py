@@ -304,7 +304,9 @@ def test_invalid_payload_raises_infra():
 
 
 def test_fetch_secret_missing_raises():
-    with pytest.raises(Exception):
+    from botocore.exceptions import ClientError
+
+    with pytest.raises(ClientError):
         handler._fetch_secret("does-not-exist")
 
 
@@ -314,6 +316,44 @@ def test_slack_failure_does_not_raise_on_clean(empty_table):
         _mock_linear_absent(rm)
         _mock_jira_not_member(rm)
         _mock_slack(rm, ok=False)
+        result = handler.lambda_handler(_event(), None)
+    assert result["status"] == "clean"
+    assert result["slack"]["posted"] is False
+
+
+def test_clean_run_omits_empty_jira_issue_key_for_sparse_gsi(empty_table):
+    with requests_mock.Mocker() as rm:
+        _mock_github(rm, 404)
+        _mock_linear_absent(rm)
+        _mock_jira_not_member(rm)
+        _mock_slack(rm)
+        result = handler.lambda_handler(_event(), None)
+    assert result["status"] == "clean"
+    item = empty_table.get_item(Key={"run_date": RUN_DATE, "user_id": OKTA_ID})["Item"]
+    assert "jira_issue_key" not in item
+
+
+def test_get_existing_ddb_error_raises_infra_with_slack_best_effort(empty_table, monkeypatch):
+    def _boom(_run_date, _user_id):
+        raise RuntimeError("ddb unavailable")
+
+    monkeypatch.setattr(handler, "_get_existing", _boom)
+    with requests_mock.Mocker() as rm:
+        _mock_github(rm, 404)
+        _mock_linear_absent(rm)
+        _mock_jira_not_member(rm)
+        _mock_slack(rm)
+        with pytest.raises(RuntimeError, match="license_scan_failed"):
+            handler.lambda_handler(_event(), None)
+    assert any("chat.postMessage" in (r.url or "") for r in rm.request_history)
+
+
+def test_slack_timeout_does_not_raise_on_clean(empty_table):
+    with requests_mock.Mocker() as rm:
+        _mock_github(rm, 404)
+        _mock_linear_absent(rm)
+        _mock_jira_not_member(rm)
+        rm.post("https://slack.com/api/conversations.create", exc=requests.exceptions.Timeout)
         result = handler.lambda_handler(_event(), None)
     assert result["status"] == "clean"
     assert result["slack"]["posted"] is False

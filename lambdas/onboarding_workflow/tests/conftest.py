@@ -22,7 +22,9 @@ from moto import mock_aws
 
 # Make `import handler` work from tests/.
 _HANDLER_DIR = Path(__file__).resolve().parent.parent
+_SHARED_DIR = _HANDLER_DIR.parent / "_shared"
 sys.path.insert(0, str(_HANDLER_DIR))
+sys.path.insert(0, str(_SHARED_DIR))
 
 TEST_REGION = "us-west-1"
 TEST_TABLE = "ohmgym-onboarding-logs"
@@ -92,14 +94,21 @@ _ddb.update_time_to_live(
 
 # 4) Now safe to import handler — its module-level secret fetches will succeed.
 import handler  # noqa: E402
+import slack_util  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _reset_slack_cache():
+    slack_util.clear_channel_cache()
+    yield
+    slack_util.clear_channel_cache()
 
 
 @pytest.fixture
 def reset_token_cache():
     """Force the Okta JWT exchange to re-run between tests so token-cache
     behavior can be asserted deterministically."""
-    handler._okta_token_cache["token"] = None
-    handler._okta_token_cache["expires_at"] = 0
+    handler._okta_token_cache.clear()
     yield
 
 

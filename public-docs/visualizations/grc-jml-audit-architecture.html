@@ -3,109 +3,885 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>JML Audit &amp; License Reclamation — Okta + AWS + Claude</title>
+<title>JML Audit &amp; License Reclamation — 3D Architecture Walkthrough</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2328211a'/%3E%3Cpath d='M16 6l9 5v10l-9 5-9-5V11z' fill='%23fffdf9' stroke='%23be2f4b' stroke-width='2'/%3E%3Cpath d='M16 6v10l9-5M16 16l-9-5' fill='none' stroke='%232563eb' stroke-width='1.8'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root{
-    --bg:#faf5ec; --panel:#fffdf8; --panel2:#f6efe1; --line:#e7dcc6;
-    --text:#3f362a; --muted:#85775f; --faint:#a3947a;
-    --okta:#2563eb; --awspink:#c2156f; --lambda:#e08700; --ddb:#7c3aed;
-    --iam:#d23b56; --claude:#c4633f; --person:#0d9488; --neutral:#857a66;
-    --green:#15803d; --amber:#b45309; --red:#dc2626; --cyan:#0e7490;
+  :root {
+    --canvas: #f6f1e7;
+    --surface: #fffdf9;
+    --deck: #efe7d8;
+    --deck-soft: #f5efe3;
+    --rule: #dfd3be;
+    --rule-strong: #cbbba0;
+    --ink: #28211a;
+    --muted: #6d6151;
+    --faint: #8e806c;
+
+    --okta: #2563eb;
+    --eb: #be185d;
+    --lambda: #c26a0a;
+    --ddb: #5b4bc4;
+    --iam: #be2f4b;
+    --claude: #b8532f;
+    --person: #0f766e;
+    --neutral: #756a58;
+    --green: #15803d;
+    --amber: #b45309;
+    --red: #dc2626;
+    --cyan: #0e7490;
+    --gh: #3d444d;
+    --lin: #4c58b6;
+    --jirab: #0052cc;
+    --slack: #611f69;
+
+    --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace;
   }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;}
-  .wrap{max-width:1480px;margin:0 auto;padding:22px 28px 40px}
-  header h1{margin:0;font-size:21px;letter-spacing:.2px}
-  header .sub{margin-top:5px;color:var(--muted);font-size:13px}
-  header .sub b{color:var(--text);font-weight:600}
 
-  .tabs{display:flex;gap:8px;margin:18px 0 12px}
-  .tab{background:var(--panel2);border:1px solid var(--line);color:var(--muted);
-    padding:9px 18px;border-radius:9px;font-size:13.5px;cursor:pointer;font-weight:600}
-  .tab:hover{color:var(--text)}
-  .tab.active{background:#fff7e6;border-color:#d9b988;color:var(--text)}
+  * { box-sizing: border-box; }
 
-  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
-  .panel.hidden{display:none}
-  svg{display:block;width:100%;height:auto;background:
-    radial-gradient(1100px 500px at 25% 0%,rgba(37,99,235,.045),transparent 60%),
-    radial-gradient(900px 500px at 85% 100%,rgba(196,99,63,.06),transparent 60%)}
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
 
-  /* ---------- diagram styling ---------- */
-  .lane-rect{fill:rgba(63,54,42,.025);stroke:#e3d5ba;stroke-width:1;rx:10}
-  .lane-label{fill:var(--faint);font-size:11px;font-weight:700;letter-spacing:2.2px}
-  .lane-badge-rect{rx:4}
-  .lane-badge-text{font-size:9.5px;font-weight:800;letter-spacing:1.2px}
+  .wrap {
+    max-width: 1520px;
+    margin: 0 auto;
+    padding: 20px 24px 36px;
+  }
 
-  .node{transition:opacity .35s ease,filter .35s ease;opacity:.93;cursor:default}
-  .node .nrect{fill:#fffefa;stroke-width:1.6;rx:10}
-  .node .ntitle{font-size:13px;font-weight:700;fill:var(--text)}
-  .node .nline{font-size:10.5px;fill:var(--muted)}
-  .node .nbadge-r{rx:4}
-  .node .nbadge-t{font-size:8.5px;font-weight:800;letter-spacing:1px;fill:#fffdf7}
-  .node.ghost .nrect{stroke-dasharray:5 5}
-  .node.ghost{opacity:.6}
-  .node.dim{opacity:.22;filter:saturate(.35)}
-  .node.lit{opacity:1;filter:drop-shadow(0 0 10px currentColor)}
-  .node.lit .nrect{stroke-width:2.4}
+  /* ---------- Header ---------- */
+  header {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--rule);
+  }
 
-  .edge{fill:none;stroke:#d3c5a6;stroke-width:1.6;opacity:.9;transition:opacity .3s}
-  .edge.dashed{stroke-dasharray:5 6}
-  .edge.active{stroke:currentColor;stroke-width:2.6;opacity:1;
-    stroke-dasharray:7 7;animation:dashflow .8s linear infinite}
-  @keyframes dashflow{to{stroke-dashoffset:-14}}
+  header h1 {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: var(--ink);
+  }
 
-  .packet-halo{opacity:.4}
-  .deny{animation:denyflash .9s ease-out forwards}
-  @keyframes denyflash{0%{opacity:0;transform:scale(.4)}25%{opacity:1;transform:scale(1.25)}
-    60%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.1)}}
+  header .sub {
+    margin-top: 5px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.45;
+  }
 
-  /* ---------- narration bar ---------- */
-  .bar{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;
-    border-bottom:1px solid var(--line);padding:16px 22px 18px;background:var(--panel2);min-height:128px}
-  .bar-left{flex:1;min-width:0}
-  .actrow{display:flex;align-items:center;gap:10px}
-  .act{font-size:10px;font-weight:800;letter-spacing:1.6px;padding:4px 9px;border-radius:5px;
-    background:#f3e9d2;color:var(--okta)}
-  .counter{font-size:11px;color:var(--faint);font-weight:700;letter-spacing:1px}
-  .bar-left h2{margin:9px 0 5px;font-size:17px}
-  .bar-left p{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55;max-width:880px}
-  .chip{display:inline-block;margin-top:9px;background:#fbf4e2;border:1px solid #e3d2ac;
-    color:#9a4a12;font-size:12px;padding:6px 11px;border-radius:7px;
-    font-family:"SF Mono",ui-monospace,Menlo,monospace}
-  .chip.hidden{display:none}
-  .bar-right{display:flex;flex-direction:column;align-items:flex-end;gap:12px;padding-top:2px}
-  .controls{display:flex;gap:7px}
-  .controls button{background:#fffdf6;border:1px solid #dccfb2;color:var(--text);
-    font-size:12.5px;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer;white-space:nowrap}
-  .controls button:hover{background:#f8f0dc}
-  .controls button.playing{background:#f3e3bd}
-  .dots{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:300px}
-  .dot{width:9px;height:9px;border-radius:50%;background:#ded1b3;cursor:pointer;border:none;padding:0}
-  .dot.on{background:var(--okta);box-shadow:0 0 6px var(--okta)}
-  .dot.done{background:#c2ac82}
+  header .sub b {
+    color: var(--ink);
+    font-weight: 600;
+  }
 
-  footer{margin-top:14px;color:var(--faint);font-size:11.5px;
-    font-family:"SF Mono",ui-monospace,Menlo,monospace;letter-spacing:.2px}
-  footer .sep{margin:0 7px;color:#2c3a52}
-  .hint{color:var(--faint);font-size:11.5px;margin-top:6px}
-  kbd{background:#f5edd7;border:1px solid #ddcfae;border-radius:4px;padding:1px 6px;
-    font-size:10.5px;font-family:inherit}
+  .back-link {
+    display: none;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 7px;
+    border: 1px solid var(--rule-strong);
+    background: var(--surface);
+    color: var(--ink);
+    text-decoration: none;
+    font-size: 12.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .back-link.visible { display: inline-flex; }
+  .back-link:hover {
+    background: var(--deck-soft);
+    border-color: var(--muted);
+  }
+
+  /* ---------- Tabs ---------- */
+  .tabs {
+    display: flex;
+    gap: 8px;
+    margin: 16px 0 12px;
+    flex-wrap: wrap;
+  }
+
+  .tab {
+    background: var(--deck-soft);
+    border: 1px solid var(--rule);
+    color: var(--muted);
+    padding: 9px 16px;
+    border-radius: 8px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+  }
+
+  .tab:hover {
+    color: var(--ink);
+    border-color: var(--rule-strong);
+  }
+
+  .tab.active {
+    background: var(--surface);
+    border-color: var(--ink);
+    color: var(--ink);
+    box-shadow: 0 2px 6px rgba(40, 33, 26, 0.06);
+  }
+
+  /* ---------- Panel Shell ---------- */
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    overflow: hidden;
+    box-shadow: 0 10px 30px rgba(40, 33, 26, 0.05);
+  }
+
+  .panel.hidden { display: none; }
+
+  /* ---------- Narration Bar ---------- */
+  .bar {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    align-items: flex-start;
+    padding: 16px 22px 20px;
+    background: var(--deck-soft);
+    border-bottom: 1px solid var(--rule);
+    min-height: 132px;
+  }
+
+  .bar-left {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .actrow {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .act {
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    color: var(--okta);
+  }
+
+  .counter {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--faint);
+    font-family: var(--font-mono);
+  }
+
+  .bar-left h2 {
+    margin: 8px 0 5px;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+
+  .bar-left p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13.5px;
+    line-height: 1.55;
+    max-width: 860px;
+  }
+
+  .chip {
+    display: inline-block;
+    margin-top: 9px;
+    background: var(--surface);
+    border: 1px solid var(--rule);
+    color: #8a3d14;
+    font-size: 11.5px;
+    padding: 5px 10px;
+    border-radius: 6px;
+    font-family: var(--font-mono);
+    word-break: break-word;
+  }
+
+  .chip.hidden { display: none; }
+
+  .bar-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .controls {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .controls button {
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 600;
+    padding: 7px 13px;
+    border-radius: 7px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
+  }
+
+  .controls button:hover {
+    background: var(--deck);
+    border-color: var(--muted);
+  }
+
+  .controls button:active { transform: translateY(1px); }
+
+  .controls button.primary-play {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--surface);
+  }
+
+  .controls button.primary-play:hover {
+    background: #3d3328;
+    border-color: #3d3328;
+  }
+
+  .controls button.primary-play.playing {
+    background: var(--amber);
+    border-color: var(--amber);
+    color: #fffdf9;
+  }
+
+  .controls button.speed-btn {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    padding: 7px 10px;
+    min-width: 48px;
+  }
+
+  .dots {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    max-width: 340px;
+  }
+
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--rule-strong);
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+
+  .dot:hover { transform: scale(1.25); }
+  .dot.done { background: #a89578; }
+  .dot.on {
+    background: var(--okta);
+    transform: scale(1.3);
+  }
+
+  .progress-track {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 3px;
+    background: var(--rule);
+  }
+
+  .progress-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--okta);
+    transition: width 0.35s cubic-bezier(0.22, 0.85, 0.32, 1);
+  }
+
+  /* ---------- 3D Stage Sub-Toolbar ---------- */
+  .stage-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 9px 18px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .preset-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+
+  .preset-label {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--faint);
+    margin-right: 4px;
+  }
+
+  .preset-btn {
+    background: var(--deck-soft);
+    border: 1px solid var(--rule);
+    color: var(--muted);
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+  }
+
+  .preset-btn:hover {
+    color: var(--ink);
+    border-color: var(--rule-strong);
+  }
+
+  .preset-btn.active {
+    background: var(--ink);
+    border-color: var(--ink);
+    color: var(--surface);
+  }
+
+  .stage-hint {
+    font-size: 11.5px;
+    color: var(--faint);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .angle-readout {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--muted);
+    background: var(--deck-soft);
+    border: 1px solid var(--rule);
+    border-radius: 4px;
+    padding: 2px 6px;
+  }
+
+  /* ---------- 3D Viewport & World ---------- */
+  .stage-viewport {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 80% 55% at 50% 42%, #fdfaf3 0%, #f1e9da 100%);
+    perspective: 1850px;
+    perspective-origin: 50% 44%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
+  }
+
+  .stage-viewport.dragging {
+    cursor: grabbing;
+  }
+
+  .stage-scale {
+    position: relative;
+    width: 1400px;
+    height: 820px;
+    transform-style: preserve-3d;
+    flex-shrink: 0;
+  }
+
+  .stage-world {
+    position: relative;
+    width: 1400px;
+    height: 820px;
+    transform-style: preserve-3d;
+    transform-origin: 50% 50%;
+    transition: transform 0.52s cubic-bezier(0.22, 0.85, 0.32, 1);
+  }
+
+  .stage-viewport.dragging .stage-world {
+    transition: none;
+  }
+
+  /* Plinth baseplate at Z = 0 */
+  .plinth {
+    position: absolute;
+    inset: 0;
+    transform-style: preserve-3d;
+    transform: translateZ(0px);
+    background: #ece3d1;
+    border: 1px solid #d5c5ab;
+    border-radius: 6px;
+  }
+
+  .plinth-shadow {
+    position: absolute;
+    inset: 12px 10px -22px 10px;
+    background: rgba(40, 33, 26, 0.12);
+    border-radius: 12px;
+    transform: translateZ(-22px);
+    pointer-events: none;
+  }
+
+  .plinth-wall-front {
+    position: absolute;
+    left: -1px;
+    right: -1px;
+    top: 100%;
+    height: 18px;
+    background: #cfc0a5;
+    border: 1px solid #bba98b;
+    border-top: none;
+    transform-origin: top center;
+    transform: rotateX(-90deg);
+    backface-visibility: hidden;
+  }
+
+  .plinth-wall-left {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    right: 100%;
+    width: 18px;
+    background: #c5b496;
+    border: 1px solid #b2a080;
+    border-right: none;
+    transform-origin: right center;
+    transform: rotateY(-90deg);
+    backface-visibility: hidden;
+  }
+
+  .plinth-wall-right {
+    position: absolute;
+    top: -1px;
+    bottom: -1px;
+    left: 100%;
+    width: 18px;
+    background: #c5b496;
+    border: 1px solid #b2a080;
+    border-left: none;
+    transform-origin: left center;
+    transform: rotateY(90deg);
+    backface-visibility: hidden;
+  }
+
+  /* Extruded Swimlane Trays at Z = 6px */
+  .lane3d {
+    position: absolute;
+    transform-style: preserve-3d;
+    transform: translateZ(6px);
+    --ld: 6px;
+  }
+
+  .lane-top {
+    position: absolute;
+    inset: 0;
+    background: rgba(255, 253, 249, 0.72);
+    border: 1px solid #d9cbb2;
+    border-radius: 4px;
+    backface-visibility: hidden;
+  }
+
+  .lane-label {
+    position: absolute;
+    left: 16px;
+    top: 10px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    color: var(--faint);
+    white-space: nowrap;
+  }
+
+  .lane-badge {
+    position: absolute;
+    right: 12px;
+    top: 8px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: #fffdf9;
+    padding: 3px 8px;
+    border-radius: 3px;
+    white-space: nowrap;
+  }
+
+  .lane-badge.bottom {
+    top: auto;
+    bottom: 10px;
+  }
+
+  .lane-lip-front {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: var(--ld);
+    background: #dfd3be;
+    border: 1px solid #cbbba0;
+    border-top: none;
+    transform-origin: top center;
+    transform: rotateX(-90deg);
+    backface-visibility: hidden;
+  }
+
+  .lane-lip-left {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 100%;
+    width: var(--ld);
+    background: #d4c6ae;
+    transform-origin: right center;
+    transform: rotateY(-90deg);
+    backface-visibility: hidden;
+  }
+
+  .lane-lip-right {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: var(--ld);
+    background: #d4c6ae;
+    transform-origin: left center;
+    transform: rotateY(90deg);
+    backface-visibility: hidden;
+  }
+
+  /* Conduit SVG Layer at Z = 18px */
+  .conduit-svg {
+    position: absolute;
+    inset: 0;
+    width: 1400px;
+    height: 820px;
+    transform: translateZ(18px);
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  .edge-shadow {
+    fill: none;
+    stroke: rgba(40, 33, 26, 0.09);
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+
+  .edge {
+    fill: none;
+    stroke: #c7b89c;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    opacity: 0.85;
+    transition: opacity 0.28s ease, stroke-width 0.28s ease;
+  }
+
+  .edge.dashed { stroke-dasharray: 6 6; }
+
+  .edge.active {
+    stroke: currentColor;
+    stroke-width: 2.8;
+    opacity: 1;
+    stroke-dasharray: 8 6;
+    animation: dashflow 0.72s linear infinite;
+  }
+
+  @keyframes dashflow {
+    to { stroke-dashoffset: -14; }
+  }
+
+  .deny-badge {
+    animation: denyflash 1.05s ease-out forwards;
+  }
+
+  @keyframes denyflash {
+    0% { opacity: 0; transform: scale(0.55); }
+    20% { opacity: 1; transform: scale(1.12); }
+    72% { opacity: 1; transform: scale(1); }
+    100% { opacity: 0; transform: scale(1.04); }
+  }
+
+  /* Extruded 3D Prism Nodes */
+  .node3d {
+    position: absolute;
+    transform-style: preserve-3d;
+    --depth: 16px;
+    --z: 26px;
+    transform: translateZ(var(--z));
+    transition:
+      transform 0.42s cubic-bezier(0.22, 0.85, 0.32, 1),
+      opacity 0.3s ease;
+    cursor: pointer;
+  }
+
+  .node3d:hover {
+    --z: 36px;
+  }
+
+  .node3d.ghost {
+    --depth: 8px;
+    --z: 20px;
+    opacity: 0.72;
+  }
+
+  .node3d.ghost:hover {
+    --z: 30px;
+    opacity: 0.94;
+  }
+
+  .node3d.dim {
+    --z: 14px;
+    opacity: 0.34;
+  }
+
+  .node3d.dim:hover {
+    --z: 26px;
+    opacity: 0.72;
+  }
+
+  .node3d.lit {
+    --z: 52px;
+    opacity: 1;
+  }
+
+  .node-shadow {
+    position: absolute;
+    inset: 2px -2px -4px 4px;
+    border-radius: 5px;
+    background: rgba(40, 33, 26, 0.14);
+    transform: translateZ(calc(var(--z) * -1 + 9px)) translate(4px, 8px);
+    transition: transform 0.42s cubic-bezier(0.22, 0.85, 0.32, 1), background 0.3s ease;
+    pointer-events: none;
+  }
+
+  .node3d.lit .node-shadow {
+    background: rgba(40, 33, 26, 0.22);
+    transform: translateZ(calc(var(--z) * -1 + 9px)) translate(8px, 16px) scale(1.03);
+  }
+
+  .node3d.dim .node-shadow {
+    background: rgba(40, 33, 26, 0.08);
+    transform: translateZ(calc(var(--z) * -1 + 9px)) translate(2px, 4px);
+  }
+
+  .face-top {
+    position: absolute;
+    inset: 0;
+    background: var(--surface);
+    border: 1.5px solid var(--accent, var(--rule-strong));
+    border-radius: 3px;
+    padding: 11px 12px 10px 15px;
+    backface-visibility: hidden;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    overflow: visible;
+  }
+
+  .face-top::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 5px;
+    background: var(--accent, var(--neutral));
+    border-radius: 1.5px 0 0 1.5px;
+  }
+
+  .node3d.ghost .face-top {
+    background: rgba(255, 253, 249, 0.82);
+    border-style: dashed;
+  }
+
+  .node3d.lit .face-top {
+    border-width: 2.2px;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+
+  .face-front {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 100%;
+    height: var(--depth);
+    transform-origin: top center;
+    transform: rotateX(-90deg);
+    background: #d8ccb8;
+    background: color-mix(in srgb, var(--accent, #9b8c74) 36%, #e7dcc8);
+    border: 1px solid rgba(40, 33, 26, 0.14);
+    border-top: none;
+    backface-visibility: hidden;
+  }
+
+  .face-left {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 100%;
+    width: var(--depth);
+    transform-origin: right center;
+    transform: rotateY(-90deg);
+    background: #cbbda6;
+    background: color-mix(in srgb, var(--accent, #9b8c74) 48%, #d7cab4);
+    border: 1px solid rgba(40, 33, 26, 0.16);
+    border-right: none;
+    backface-visibility: hidden;
+  }
+
+  .face-right {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 100%;
+    width: var(--depth);
+    transform-origin: left center;
+    transform: rotateY(90deg);
+    background: #cbbda6;
+    background: color-mix(in srgb, var(--accent, #9b8c74) 46%, #d9ccb6);
+    border: 1px solid rgba(40, 33, 26, 0.16);
+    border-left: none;
+    backface-visibility: hidden;
+  }
+
+  .node3d.ghost .face-front,
+  .node3d.ghost .face-left,
+  .node3d.ghost .face-right {
+    opacity: 0.55;
+    border-style: dashed;
+  }
+
+  .node-title {
+    font-size: 12.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    color: var(--ink);
+    margin: 0 0 3px;
+  }
+
+  .node-line {
+    font-size: 10.5px;
+    line-height: 1.35;
+    color: var(--muted);
+    margin: 0;
+  }
+
+  .node-badge {
+    position: absolute;
+    top: -11px;
+    right: 8px;
+    transform: translateZ(4px);
+    backface-visibility: hidden;
+    font-size: 8px;
+    font-weight: 800;
+    letter-spacing: 0.09em;
+    color: #fffdf9;
+    background: var(--accent, var(--neutral));
+    padding: 2px 7px;
+    border-radius: 3px;
+    white-space: nowrap;
+    box-shadow: 0 2px 4px rgba(40, 33, 26, 0.16);
+    pointer-events: none;
+  }
+
+  /* ---------- Footer & Shortcuts ---------- */
+  .hint {
+    color: var(--faint);
+    font-size: 11.5px;
+    margin-top: 10px;
+  }
+
+  kbd {
+    background: var(--surface);
+    border: 1px solid var(--rule-strong);
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    color: var(--ink);
+  }
+
+  footer {
+    margin-top: 10px;
+    color: var(--faint);
+    font-size: 11px;
+    font-family: var(--font-mono);
+    letter-spacing: 0.01em;
+    line-height: 1.6;
+  }
+
+  footer .sep {
+    margin: 0 7px;
+    color: var(--rule-strong);
+  }
+
+  @media (max-width: 820px) {
+    .wrap { padding: 14px 12px 28px; }
+    .bar { flex-direction: column; gap: 14px; padding: 14px 16px 18px; }
+    .bar-right { align-items: flex-start; width: 100%; }
+    .controls { justify-content: flex-start; }
+    .dots { justify-content: flex-start; max-width: 100%; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
-    <h1>JML Audit &amp; License Reclamation</h1>
-    <div class="sub">NovaTech / <b>ohmgym</b> sandbox &nbsp;·&nbsp; <b>Okta</b> governs identity &nbsp;·&nbsp; <b>AWS</b> enforces least privilege &nbsp;·&nbsp; <b>Claude</b> reads, proposes, and asks — it never holds the revoke keys</div>
+    <div>
+      <h1>JML Audit &amp; License Reclamation</h1>
+      <div class="sub">NovaTech / <b>ohmgym</b> sandbox &nbsp;·&nbsp; <b>Okta</b> governs identity &nbsp;·&nbsp; <b>AWS</b> enforces least privilege &nbsp;·&nbsp; <b>AI copilot</b> reads, proposes, and asks — it never holds revoke keys</div>
+    </div>
+    <a href="/" class="back-link" id="dashboard-back">← License Dashboard</a>
   </header>
 
-  <div class="tabs">
+  <nav class="tabs" aria-label="Architecture walkthroughs">
     <button class="tab active" data-tab="t1">① Audit Access — Full Story</button>
     <button class="tab" data-tab="t2">② Audit Access — Ideal vs Current</button>
     <button class="tab" data-tab="t3">③ License Reclamation — Human-in-the-Loop</button>
-  </div>
+  </nav>
 
   <section class="panel" id="panel-t1">
     <div class="bar">
@@ -117,15 +893,34 @@
       </div>
       <div class="bar-right">
         <div class="controls">
-          <button id="t1-reset" title="Reset">⟲ Reset</button>
-          <button id="t1-prev" title="Previous step">◀ Prev</button>
-          <button id="t1-play" title="Auto-play">▶ Play</button>
-          <button id="t1-next" title="Next step">Next ▶</button>
+          <button id="t1-reset" type="button" title="Reset to step 1">⟲ Reset</button>
+          <button id="t1-prev" type="button" title="Previous step">◀ Prev</button>
+          <button id="t1-play" type="button" class="primary-play" title="Play / Pause walkthrough">▶ Play</button>
+          <button id="t1-next" type="button" title="Next step">Next ▶</button>
+          <button id="t1-speed" type="button" class="speed-btn" title="Playback speed">1×</button>
         </div>
         <div class="dots" id="t1-dots"></div>
       </div>
+      <div class="progress-track"><div class="progress-fill" id="t1-progress"></div></div>
     </div>
-    <svg id="svg-t1" viewBox="0 0 1400 790" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="stage-toolbar">
+      <div class="preset-group">
+        <span class="preset-label">Camera</span>
+        <button type="button" class="preset-btn active" data-preset="stage">3D Stage</button>
+        <button type="button" class="preset-btn" data-preset="iso">Isometric</button>
+        <button type="button" class="preset-btn" data-preset="flat">2D Flat</button>
+        <button type="button" class="preset-btn" data-preset="reset">⟲ Reset View</button>
+      </div>
+      <div class="stage-hint">
+        <span>Drag stage to tilt · Click any block to inspect</span>
+        <span class="angle-readout" data-angle>20° / -3°</span>
+      </div>
+    </div>
+    <div class="stage-viewport" id="vp-t1">
+      <div class="stage-scale" id="sc-t1">
+        <div class="stage-world" id="world-t1"></div>
+      </div>
+    </div>
   </section>
 
   <section class="panel hidden" id="panel-t2">
@@ -138,15 +933,34 @@
       </div>
       <div class="bar-right">
         <div class="controls">
-          <button id="t2-reset" title="Reset">⟲ Reset</button>
-          <button id="t2-prev" title="Previous step">◀ Prev</button>
-          <button id="t2-play" title="Auto-play">▶ Play</button>
-          <button id="t2-next" title="Next step">Next ▶</button>
+          <button id="t2-reset" type="button" title="Reset to step 1">⟲ Reset</button>
+          <button id="t2-prev" type="button" title="Previous step">◀ Prev</button>
+          <button id="t2-play" type="button" class="primary-play" title="Play / Pause walkthrough">▶ Play</button>
+          <button id="t2-next" type="button" title="Next step">Next ▶</button>
+          <button id="t2-speed" type="button" class="speed-btn" title="Playback speed">1×</button>
         </div>
         <div class="dots" id="t2-dots"></div>
       </div>
+      <div class="progress-track"><div class="progress-fill" id="t2-progress"></div></div>
     </div>
-    <svg id="svg-t2" viewBox="0 0 1400 810" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="stage-toolbar">
+      <div class="preset-group">
+        <span class="preset-label">Camera</span>
+        <button type="button" class="preset-btn active" data-preset="stage">3D Stage</button>
+        <button type="button" class="preset-btn" data-preset="iso">Isometric</button>
+        <button type="button" class="preset-btn" data-preset="flat">2D Flat</button>
+        <button type="button" class="preset-btn" data-preset="reset">⟲ Reset View</button>
+      </div>
+      <div class="stage-hint">
+        <span>Drag stage to tilt · Click any block to inspect</span>
+        <span class="angle-readout" data-angle>20° / -3°</span>
+      </div>
+    </div>
+    <div class="stage-viewport" id="vp-t2">
+      <div class="stage-scale" id="sc-t2">
+        <div class="stage-world" id="world-t2"></div>
+      </div>
+    </div>
   </section>
 
   <section class="panel hidden" id="panel-t3">
@@ -159,262 +973,528 @@
       </div>
       <div class="bar-right">
         <div class="controls">
-          <button id="t3-reset" title="Reset">⟲ Reset</button>
-          <button id="t3-prev" title="Previous step">◀ Prev</button>
-          <button id="t3-play" title="Auto-play">▶ Play</button>
-          <button id="t3-next" title="Next step">Next ▶</button>
+          <button id="t3-reset" type="button" title="Reset to step 1">⟲ Reset</button>
+          <button id="t3-prev" type="button" title="Previous step">◀ Prev</button>
+          <button id="t3-play" type="button" class="primary-play" title="Play / Pause walkthrough">▶ Play</button>
+          <button id="t3-next" type="button" title="Next step">Next ▶</button>
+          <button id="t3-speed" type="button" class="speed-btn" title="Playback speed">1×</button>
         </div>
         <div class="dots" id="t3-dots"></div>
       </div>
+      <div class="progress-track"><div class="progress-fill" id="t3-progress"></div></div>
     </div>
-    <svg id="svg-t3" viewBox="0 0 1400 810" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="stage-toolbar">
+      <div class="preset-group">
+        <span class="preset-label">Camera</span>
+        <button type="button" class="preset-btn active" data-preset="stage">3D Stage</button>
+        <button type="button" class="preset-btn" data-preset="iso">Isometric</button>
+        <button type="button" class="preset-btn" data-preset="flat">2D Flat</button>
+        <button type="button" class="preset-btn" data-preset="reset">⟲ Reset View</button>
+      </div>
+      <div class="stage-hint">
+        <span>Drag stage to tilt · Click any block to inspect</span>
+        <span class="angle-readout" data-angle>20° / -3°</span>
+      </div>
+    </div>
+    <div class="stage-viewport" id="vp-t3">
+      <div class="stage-scale" id="sc-t3">
+        <div class="stage-world" id="world-t3"></div>
+      </div>
+    </div>
   </section>
 
-  <div class="hint">Keyboard: <kbd>←</kbd> / <kbd>→</kbd> step &nbsp;·&nbsp; <kbd>space</kbd> play / pause</div>
-  <footer>terraform/aws-grc-audit/<span class="sep">·</span>terraform/aws-license-reclaim/<span class="sep">·</span>config/okta/desired-state.json<span class="sep">·</span>config/licenses/apps.json<span class="sep">·</span>public-docs/12-grc-jml-audit-access.md<span class="sep">·</span>public-docs/16-license-reclamation-human-in-the-loop-roadmap.md</footer>
+  <div class="hint">
+    Shortcuts: <kbd>←</kbd> / <kbd>→</kbd> step &nbsp;·&nbsp; <kbd>space</kbd> play / pause &nbsp;·&nbsp; <kbd>R</kbd> reset camera &nbsp;·&nbsp; <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> switch view
+  </div>
+  <footer>
+    terraform/aws-grc-audit/<span class="sep">·</span>terraform/aws-identity-center/<span class="sep">·</span>terraform/aws-license-reclaim/<span class="sep">·</span>config/okta/desired-state.json<span class="sep">·</span>config/licenses/apps.json<span class="sep">·</span>public-docs/12-grc-jml-audit-access.md<span class="sep">·</span>public-docs/16-license-reclamation-human-in-the-loop-roadmap.md
+  </footer>
 </div>
 
 <script>
 "use strict";
+
 const NS = "http://www.w3.org/2000/svg";
+const WORLD_W = 1400;
+const WORLD_H = 820;
+
 const C = {
-  okta:"#2563eb", eb:"#c2156f", lambda:"#e08700", ddb:"#7c3aed", iam:"#d23b56",
-  claude:"#c4633f", person:"#0d9488", neutral:"#857a66", green:"#15803d",
-  amber:"#b45309", red:"#dc2626", cyan:"#0e7490",
-  gh:"#57606a", lin:"#5e6ad2", jirab:"#0052cc", slack:"#611f69"
+  okta: "#2563eb",
+  eb: "#be185d",
+  lambda: "#c26a0a",
+  ddb: "#5b4bc4",
+  iam: "#be2f4b",
+  claude: "#b8532f",
+  person: "#0f766e",
+  neutral: "#756a58",
+  green: "#15803d",
+  amber: "#b45309",
+  red: "#dc2626",
+  cyan: "#0e7490",
+  gh: "#3d444d",
+  lin: "#4c58b6",
+  jirab: "#0052cc",
+  slack: "#611f69"
 };
 
-function el(name, attrs, parent){
-  const e = document.createElementNS(NS, name);
+const PRESETS = {
+  stage: { x: 20, z: -3 },
+  iso: { x: 34, z: -14 },
+  flat: { x: 0, z: 0 }
+};
+const SPEEDS = [1, 1.5, 2];
+
+if (location.protocol.startsWith("http")) {
+  document.getElementById("dashboard-back").classList.add("visible");
+}
+
+function el(tag, attrs, parent) {
+  const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
   if (parent) parent.appendChild(e);
   return e;
 }
-function txt(node, s){ node.textContent = s; return node; }
 
-function anchor(n, a){
+function div(className, parent) {
+  const d = document.createElement("div");
+  if (className) d.className = className;
+  if (parent) parent.appendChild(d);
+  return d;
+}
+
+function anchor(n, a) {
   const f = (a && a.f !== undefined) ? a.f : 0.5;
-  switch (a ? a.side : "right"){
-    case "left":   return {x:n.x,        y:n.y + n.h*f, nx:-1, ny:0};
-    case "right":  return {x:n.x + n.w,  y:n.y + n.h*f, nx:1,  ny:0};
-    case "top":    return {x:n.x + n.w*f, y:n.y,        nx:0,  ny:-1};
-    case "bottom": return {x:n.x + n.w*f, y:n.y + n.h,  nx:0,  ny:1};
+  switch (a ? a.side : "right") {
+    case "left":   return { x: n.x,           y: n.y + n.h * f, nx: -1, ny: 0 };
+    case "right":  return { x: n.x + n.w,     y: n.y + n.h * f, nx: 1,  ny: 0 };
+    case "top":    return { x: n.x + n.w * f, y: n.y,           nx: 0,  ny: -1 };
+    case "bottom": return { x: n.x + n.w * f, y: n.y + n.h,     nx: 0,  ny: 1 };
   }
 }
-function edgePath(n1, a1, n2, a2){
-  const p1 = anchor(n1, a1), p2 = anchor(n2, a2);
-  const d = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-  const k = Math.min(Math.max(40, d * 0.42), 150);
-  return `M ${p1.x} ${p1.y} C ${p1.x + p1.nx*k} ${p1.y + p1.ny*k}, ${p2.x + p2.nx*k} ${p2.y + p2.ny*k}, ${p2.x} ${p2.y}`;
+
+function edgePath(n1, a1, n2, a2) {
+  const p1 = anchor(n1, a1);
+  const p2 = anchor(n2, a2);
+  const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+  const k = Math.min(Math.max(38, dist * 0.42), 145);
+  return `M ${p1.x} ${p1.y} C ${p1.x + p1.nx * k} ${p1.y + p1.ny * k}, ${p2.x + p2.nx * k} ${p2.y + p2.ny * k}, ${p2.x} ${p2.y}`;
 }
 
-function buildScene(cfg){
-  const svg = document.getElementById("svg-" + cfg.key);
-  const laneG = el("g", {}, svg), edgeG = el("g", {}, svg),
-        nodeG = el("g", {}, svg), overlay = el("g", {}, svg);
+/* ---------- Camera & Responsive Scaling ---------- */
+const camera = { x: PRESETS.stage.x, z: PRESETS.stage.z, preset: "stage" };
+let speedIdx = 0;
 
-  // lanes / channels
-  for (const L of cfg.lanes){
-    el("rect", {class:"lane-rect", x:L.x, y:L.y, width:L.w, height:L.h, rx:10}, laneG);
-    txt(el("text", {class:"lane-label", x:L.x+16, y:L.y+22}, laneG), L.label);
-    if (L.badge){
-      const bw = L.badge.length*7.6 + 20;
-      // badgeBottom avoids colliding with the lane label on narrow channel rects
-      const by = L.badgeBottom ? L.y + L.h - 27 : L.y + 9;
-      el("rect", {class:"lane-badge-rect", x:L.x+L.w-bw-12, y:by, width:bw, height:18,
-        fill:L.badgeColor, opacity:.92, rx:4}, laneG);
-      txt(el("text", {class:"lane-badge-text", x:L.x+L.w-bw-12+10, y:by+13, fill:"#fffdf7"}, laneG), L.badge);
+function applyCameraTo(scene) {
+  scene.world.style.transform = `rotateX(${camera.x}deg) rotateZ(${camera.z}deg)`;
+  const vp = scene.viewport;
+  const sc = scene.scaleBox;
+  const panelW = vp.clientWidth || document.querySelector(".panel:not(.hidden)")?.clientWidth || 1200;
+
+  const rx = (camera.x * Math.PI) / 180;
+  const rz = (Math.abs(camera.z) * Math.PI) / 180;
+  const projW = WORLD_W * Math.cos(rz) + WORLD_H * Math.sin(rz);
+  const projH = (WORLD_W * Math.sin(rz) + WORLD_H * Math.cos(rz)) * Math.cos(rx) + 95 * Math.sin(rx);
+
+  const availW = Math.max(320, panelW - 56);
+  const scale = Math.min(availW / (projW + 30), 0.96);
+  sc.style.transform = `scale(${scale.toFixed(4)})`;
+  vp.style.height = `${Math.max(320, Math.round(projH * scale + 76))}px`;
+
+  document.querySelectorAll("[data-angle]").forEach(node => {
+    node.textContent = `${Math.round(camera.x)}° / ${Math.round(camera.z)}°`;
+  });
+}
+
+function setPreset(name) {
+  const key = name === "reset" ? "stage" : name;
+  const target = PRESETS[key] || PRESETS.stage;
+  camera.x = target.x;
+  camera.z = target.z;
+  camera.preset = key;
+  document.querySelectorAll(".preset-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.dataset.preset === key);
+  });
+  Object.values(scenes).forEach(applyCameraTo);
+}
+
+/* ---------- Scene Builder ---------- */
+function buildScene(cfg) {
+  const viewport = document.getElementById("vp-" + cfg.key);
+  const scaleBox = document.getElementById("sc-" + cfg.key);
+  const world = document.getElementById("world-" + cfg.key);
+
+  // Layer 1: Plinth baseplate
+  const plinth = div("plinth", world);
+  div("plinth-shadow", plinth);
+  div("plinth-wall-front", plinth);
+  div("plinth-wall-left", plinth);
+  div("plinth-wall-right", plinth);
+
+  // Layer 2: Extruded swimlane slabs
+  for (const L of cfg.lanes) {
+    const lane = div("lane3d", world);
+    lane.style.left = L.x + "px";
+    lane.style.top = L.y + "px";
+    lane.style.width = L.w + "px";
+    lane.style.height = L.h + "px";
+
+    const top = div("lane-top", lane);
+    const label = div("lane-label", top);
+    label.textContent = L.label;
+    if (L.badge) {
+      const badge = div("lane-badge" + (L.badgeBottom ? " bottom" : ""), top);
+      badge.textContent = L.badge;
+      badge.style.background = L.badgeColor;
     }
+    div("lane-lip-front", lane);
+    div("lane-lip-left", lane);
+    div("lane-lip-right", lane);
   }
 
-  // edges
-  const nodeMap = {}; cfg.nodes.forEach(n => nodeMap[n.id] = n);
+  // Layer 3: Elevated SVG conduit plane (pointer-events: none)
+  const svg = el("svg", {
+    class: "conduit-svg",
+    viewBox: `0 0 ${WORLD_W} ${WORLD_H}`,
+    xmlns: NS
+  }, world);
+  const edgeShadowG = el("g", {}, svg);
+  const edgeG = el("g", {}, svg);
+  const overlay = el("g", {}, svg);
+
+  const nodeMap = {};
+  cfg.nodes.forEach(n => { nodeMap[n.id] = n; });
+
   const edgeMap = {};
-  for (const e of cfg.edges){
+  for (const e of cfg.edges) {
     const d = e.d || edgePath(nodeMap[e.from], e.fa, nodeMap[e.to], e.ta);
-    const p = el("path", {class:"edge" + (e.dashed ? " dashed":""), d, id:`${cfg.key}-edge-${e.id}`}, edgeG);
-    p.style.color = e.color;
-    edgeMap[e.id] = {cfg:e, path:p};
+    el("path", { class: "edge-shadow", d, transform: "translate(2,5)" }, edgeShadowG);
+    const path = el("path", {
+      class: "edge" + (e.dashed ? " dashed" : ""),
+      d,
+      id: `${cfg.key}-edge-${e.id}`
+    }, edgeG);
+    path.style.color = e.color;
+    edgeMap[e.id] = { cfg: e, path };
   }
 
-  // nodes
-  for (const n of cfg.nodes){
-    const g = el("g", {class:"node" + (n.ghost ? " ghost":""), id:`${cfg.key}-${n.id}`}, nodeG);
-    g.style.color = n.color;
-    el("rect", {class:"nrect", x:n.x, y:n.y, width:n.w, height:n.h, rx:10, stroke:n.color}, g);
-    el("rect", {x:n.x, y:n.y, width:4, height:n.h, rx:2, fill:n.color, opacity:.85}, g);
-    txt(el("text", {class:"ntitle", x:n.x+16, y:n.y+24}, g), n.title);
-    (n.lines || []).forEach((s,i) => txt(el("text", {class:"nline", x:n.x+16, y:n.y+42+i*15}, g), s));
-    if (n.badge){
-      const bw = n.badge.length*6.8 + 16;
-      // badge sits on the node's top border so it never collides with the title
-      el("rect", {class:"nbadge-r", x:n.x+n.w-bw-10, y:n.y-9, width:bw, height:16, fill:n.color, rx:4}, g);
-      txt(el("text", {class:"nbadge-t", x:n.x+n.w-bw-10+8, y:n.y+3}, g), n.badge);
+  // Layer 4: Extruded 3D prism nodes
+  const nodeEls = {};
+  let dragStart = null;
+  let captured = false;
+  let movedDist = 0;
+
+  for (const n of cfg.nodes) {
+    const node = div("node3d" + (n.ghost ? " ghost" : ""), world);
+    node.id = `${cfg.key}-${n.id}`;
+    node.style.left = n.x + "px";
+    node.style.top = n.y + "px";
+    node.style.width = n.w + "px";
+    node.style.height = n.h + "px";
+    node.style.setProperty("--accent", n.color);
+
+    div("node-shadow", node);
+    div("face-front", node);
+    div("face-left", node);
+    div("face-right", node);
+
+    const top = div("face-top", node);
+    const title = div("node-title", top);
+    title.textContent = n.title;
+    (n.lines || []).forEach(lineText => {
+      const p = div("node-line", top);
+      p.textContent = lineText;
+    });
+    if (n.badge) {
+      const badge = div("node-badge", node);
+      badge.textContent = n.badge;
     }
+
+    node.addEventListener("click", ev => {
+      if (movedDist > 6) return;
+      ev.stopPropagation();
+      const targetIdx = cfg.steps.findIndex(s => (s.focus || []).includes(n.id));
+      if (targetIdx >= 0) {
+        stopPlay(scene);
+        setStep(scene, targetIdx);
+      }
+    });
+
+    nodeEls[n.id] = node;
   }
+
+  // Pointer drag-to-tilt on stage viewport (capture only after drag threshold)
+  viewport.addEventListener("pointerdown", ev => {
+    if (ev.button !== 0) return;
+    dragStart = { px: ev.clientX, py: ev.clientY, cx: camera.x, cz: camera.z };
+    captured = false;
+    movedDist = 0;
+  });
+
+  viewport.addEventListener("pointermove", ev => {
+    if (!dragStart) return;
+    const dx = ev.clientX - dragStart.px;
+    const dy = ev.clientY - dragStart.py;
+    movedDist = Math.hypot(dx, dy);
+    if (movedDist < 4) return;
+    if (!captured) {
+      captured = true;
+      viewport.classList.add("dragging");
+      viewport.setPointerCapture(ev.pointerId);
+    }
+    camera.x = Math.max(0, Math.min(44, dragStart.cx - dy * 0.22));
+    camera.z = Math.max(-24, Math.min(24, dragStart.cz + dx * 0.22));
+    camera.preset = "custom";
+    document.querySelectorAll(".preset-btn").forEach(b => b.classList.remove("active"));
+    applyCameraTo(scene);
+  });
+
+  const endDrag = ev => {
+    if (!dragStart) return;
+    dragStart = null;
+    if (captured) {
+      captured = false;
+      viewport.classList.remove("dragging");
+      if (viewport.hasPointerCapture(ev.pointerId)) {
+        viewport.releasePointerCapture(ev.pointerId);
+      }
+      Object.values(scenes).forEach(s => {
+        if (s !== scene) applyCameraTo(s);
+      });
+    }
+  };
+  viewport.addEventListener("pointerup", endDrag);
+  viewport.addEventListener("pointercancel", endDrag);
 
   const scene = {
-    key:cfg.key, steps:cfg.steps, nodes:cfg.nodes, edgeMap, overlay, svg,
-    idx:0, token:0, playing:false, playTimer:null,
-    ui:{
-      act:document.getElementById(cfg.key+"-act"),
-      counter:document.getElementById(cfg.key+"-counter"),
-      title:document.getElementById(cfg.key+"-title"),
-      caption:document.getElementById(cfg.key+"-caption"),
-      chip:document.getElementById(cfg.key+"-chip"),
-      dots:document.getElementById(cfg.key+"-dots"),
-      play:document.getElementById(cfg.key+"-play")
+    key: cfg.key,
+    steps: cfg.steps,
+    nodes: cfg.nodes,
+    nodeEls,
+    edgeMap,
+    overlay,
+    viewport,
+    scaleBox,
+    world,
+    idx: 0,
+    token: 0,
+    playing: false,
+    playTimer: null,
+    ui: {
+      act: document.getElementById(cfg.key + "-act"),
+      counter: document.getElementById(cfg.key + "-counter"),
+      title: document.getElementById(cfg.key + "-title"),
+      caption: document.getElementById(cfg.key + "-caption"),
+      chip: document.getElementById(cfg.key + "-chip"),
+      dots: document.getElementById(cfg.key + "-dots"),
+      play: document.getElementById(cfg.key + "-play"),
+      speed: document.getElementById(cfg.key + "-speed"),
+      progress: document.getElementById(cfg.key + "-progress")
     }
   };
 
-  // step dots
   cfg.steps.forEach((_, i) => {
-    const d = document.createElement("button");
-    d.className = "dot"; d.title = "Step " + (i+1);
-    d.addEventListener("click", () => { stopPlay(scene); setStep(scene, i); });
-    scene.ui.dots.appendChild(d);
+    const dot = document.createElement("button");
+    dot.type = "button";
+    dot.className = "dot";
+    dot.title = `Step ${i + 1}`;
+    dot.setAttribute("aria-label", `Go to step ${i + 1}`);
+    dot.addEventListener("click", () => {
+      stopPlay(scene);
+      setStep(scene, i);
+    });
+    scene.ui.dots.appendChild(dot);
   });
 
-  document.getElementById(cfg.key+"-next").addEventListener("click", () => { stopPlay(scene); setStep(scene, scene.idx+1); });
-  document.getElementById(cfg.key+"-prev").addEventListener("click", () => { stopPlay(scene); setStep(scene, scene.idx-1); });
-  document.getElementById(cfg.key+"-reset").addEventListener("click", () => { stopPlay(scene); setStep(scene, 0); });
-  scene.ui.play.addEventListener("click", () => scene.playing ? stopPlay(scene) : startPlay(scene));
+  document.getElementById(cfg.key + "-next").addEventListener("click", () => {
+    stopPlay(scene);
+    setStep(scene, scene.idx + 1);
+  });
+  document.getElementById(cfg.key + "-prev").addEventListener("click", () => {
+    stopPlay(scene);
+    setStep(scene, scene.idx - 1);
+  });
+  document.getElementById(cfg.key + "-reset").addEventListener("click", () => {
+    stopPlay(scene);
+    setStep(scene, 0);
+  });
+  scene.ui.play.addEventListener("click", () => {
+    if (scene.playing) stopPlay(scene);
+    else startPlay(scene);
+  });
+  scene.ui.speed.addEventListener("click", () => {
+    speedIdx = (speedIdx + 1) % SPEEDS.length;
+    const label = `${SPEEDS[speedIdx]}×`;
+    Object.values(scenes).forEach(s => { s.ui.speed.textContent = label; });
+    if (scene.playing) {
+      stopPlay(scene);
+      startPlay(scene);
+    }
+  });
 
   setStep(scene, 0);
   return scene;
 }
 
-function setStep(scene, i){
-  scene.idx = Math.max(0, Math.min(scene.steps.length-1, i));
+function setStep(scene, i) {
+  scene.idx = Math.max(0, Math.min(scene.steps.length - 1, i));
   const step = scene.steps[scene.idx];
-  scene.token++;                                  // cancels running packet loops
+  scene.token++;
 
-  // narration
-  txt(scene.ui.act, step.act);
-  scene.ui.act.style.color = step.actColor || "var(--okta)";
-  txt(scene.ui.counter, `STEP ${scene.idx+1} / ${scene.steps.length}`);
-  txt(scene.ui.title, step.title);
-  txt(scene.ui.caption, step.caption);
+  scene.ui.act.textContent = step.act;
+  scene.ui.act.style.color = step.actColor || C.okta;
+  scene.ui.counter.textContent = `STEP ${scene.idx + 1} / ${scene.steps.length}`;
+  scene.ui.title.textContent = step.title;
+  scene.ui.caption.textContent = step.caption;
   scene.ui.chip.classList.toggle("hidden", !step.chip);
-  if (step.chip) txt(scene.ui.chip, step.chip);
+  if (step.chip) scene.ui.chip.textContent = step.chip;
 
-  // dots
+  const pct = scene.steps.length > 1 ? (scene.idx / (scene.steps.length - 1)) * 100 : 100;
+  scene.ui.progress.style.width = `${pct.toFixed(1)}%`;
+
   [...scene.ui.dots.children].forEach((d, j) => {
     d.classList.toggle("on", j === scene.idx);
     d.classList.toggle("done", j < scene.idx);
   });
 
-  // node focus
   const focus = new Set(step.focus || []);
-  for (const n of scene.nodes){
-    const g = document.getElementById(`${scene.key}-${n.id}`);
-    g.classList.toggle("dim", focus.size > 0 && !focus.has(n.id));
-    g.classList.toggle("lit", focus.has(n.id));
+  for (const n of scene.nodes) {
+    const node = scene.nodeEls[n.id];
+    node.classList.toggle("dim", focus.size > 0 && !focus.has(n.id));
+    node.classList.toggle("lit", focus.has(n.id));
   }
 
-  // edge activation = edges carrying packets + extras
-  const active = new Set((step.packets || []).map(p => p.edge).concat(step.edges || []));
-  for (const id in scene.edgeMap)
-    scene.edgeMap[id].path.classList.toggle("active", active.has(id));
+  const activeEdges = new Set((step.packets || []).map(p => p.edge).concat(step.edges || []));
+  for (const id in scene.edgeMap) {
+    scene.edgeMap[id].path.classList.toggle("active", activeEdges.has(id));
+  }
 
   scene.overlay.replaceChildren();
   runPackets(scene);
 }
 
-function wait(ms){ return new Promise(r => setTimeout(r, ms)); }
-const ease = t => t < .5 ? 2*t*t : 1 - Math.pow(-2*t + 2, 2)/2;
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+const ease = t => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
 
-async function runPackets(scene){
+async function runPackets(scene) {
   const specs = scene.steps[scene.idx].packets || [];
   if (!specs.length) return;
   const tok = scene.token;
-  while (tok === scene.token){
-    for (const p of specs){
+  while (tok === scene.token) {
+    for (const p of specs) {
       if (tok !== scene.token) return;
       await animatePacket(scene, p, tok);
     }
-    await wait(750);
+    await wait(Math.round(680 / SPEEDS[speedIdx]));
   }
 }
 
-function animatePacket(scene, spec, tok){
+function animatePacket(scene, spec, tok) {
   return new Promise(resolve => {
     const e = scene.edgeMap[spec.edge];
     if (!e) return resolve();
-    const path = e.path, L = path.getTotalLength();
+    const path = e.path;
+    const L = path.getTotalLength();
     const color = spec.color || e.cfg.color;
-    const g = el("g", {}, scene.overlay);
-    el("circle", {class:"packet-halo", r:9, fill:color}, g);
-    const core = el("circle", {r:4.2, fill:color, stroke:"#fffdf7", "stroke-width":1.4}, g);
-    const dur = spec.dur || 1250;
-    const blockAt = spec.blocked ? 0.56 : 1;
-    let start = null, denied = false;
 
-    function place(t){
+    const g = el("g", {}, scene.overlay);
+    el("ellipse", { cx: 2, cy: 10, rx: 7, ry: 3.4, fill: "rgba(40,33,26,0.22)" }, g);
+    const halo = el("circle", { r: 9.5, fill: color, opacity: "0.22" }, g);
+    const core = el("circle", { r: 5.5, fill: color, stroke: "#fffdf9", "stroke-width": 1.6 }, g);
+    el("circle", { cx: -1.6, cy: -1.6, r: 1.8, fill: "rgba(255,255,255,0.68)" }, g);
+
+    const speed = SPEEDS[speedIdx];
+    const dur = (spec.dur || 1180) / speed;
+    const blockAt = spec.blocked ? 0.56 : 1;
+    let start = null;
+    let denied = false;
+
+    function place(t) {
       const f = spec.rev ? 1 - t : t;
       const pt = path.getPointAtLength(f * L);
       g.setAttribute("transform", `translate(${pt.x},${pt.y})`);
       return pt;
     }
-    function frame(now){
-      if (tok !== scene.token){ g.remove(); return resolve(); }
+
+    function frame(now) {
+      if (tok !== scene.token) { g.remove(); return resolve(); }
       if (start === null) start = now;
       const elapsed = now - start;
 
-      if (!spec.blocked){
+      if (!spec.blocked) {
         const t = Math.min(1, elapsed / dur);
         place(ease(t));
-        if (t >= 1){ g.remove(); return resolve(); }
+        if (t >= 1) { g.remove(); return resolve(); }
         return requestAnimationFrame(frame);
       }
-      // blocked: travel out, flash deny, bounce back
-      const outDur = dur * 0.6, backDur = dur * 0.55;
-      if (elapsed <= outDur){
+
+      const outDur = dur * 0.58;
+      const backDur = dur * 0.52;
+      if (elapsed <= outDur) {
         place(ease(elapsed / outDur) * blockAt);
         return requestAnimationFrame(frame);
       }
-      if (!denied){
+      if (!denied) {
         denied = true;
         const pt = place(blockAt);
         showDeny(scene, pt.x, pt.y, spec.denyLabel);
-        g.querySelector(".packet-halo").setAttribute("fill", C.red);
+        halo.setAttribute("fill", C.red);
         core.setAttribute("fill", C.red);
       }
       const t2 = Math.min(1, (elapsed - outDur) / backDur);
       place(blockAt * (1 - ease(t2)));
-      if (t2 >= 1){ g.remove(); return resolve(); }
+      if (t2 >= 1) { g.remove(); return resolve(); }
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
   });
 }
 
-function showDeny(scene, x, y, label){
-  const g = el("g", {class:"deny", transform:`translate(${x},${y})`,
-    style:"transform-origin:"+x+"px "+y+"px"}, scene.overlay);
-  el("circle", {r:14, fill:"none", stroke:C.red, "stroke-width":2.5}, g);
-  el("line", {x1:-6, y1:-6, x2:6, y2:6, stroke:C.red, "stroke-width":2.5, "stroke-linecap":"round"}, g);
-  el("line", {x1:6, y1:-6, x2:-6, y2:6, stroke:C.red, "stroke-width":2.5, "stroke-linecap":"round"}, g);
-  txt(el("text", {x:0, y:-22, "text-anchor":"middle", fill:C.red,
-    style:"font-size:10px;font-weight:800;letter-spacing:.5px"}, g), label || "AccessDeniedException");
-  setTimeout(() => g.remove(), 950);
+function showDeny(scene, x, y, label) {
+  const outer = el("g", {
+    transform: `translate(${x},${y})`
+  }, scene.overlay);
+  const g = el("g", {
+    class: "deny-badge",
+    style: "transform-origin:0 0"
+  }, outer);
+  el("circle", { r: 14, fill: "#fffdf9", stroke: C.red, "stroke-width": 2.4 }, g);
+  el("line", { x1: -5.5, y1: -5.5, x2: 5.5, y2: 5.5, stroke: C.red, "stroke-width": 2.4, "stroke-linecap": "round" }, g);
+  el("line", { x1: 5.5, y1: -5.5, x2: -5.5, y2: 5.5, stroke: C.red, "stroke-width": 2.4, "stroke-linecap": "round" }, g);
+  const text = label || "AccessDeniedException";
+  const tw = text.length * 6.4 + 16;
+  el("rect", { x: -tw / 2, y: -36, width: tw, height: 18, rx: 4, fill: C.red }, g);
+  const lbl = el("text", {
+    x: 0, y: -23.5, "text-anchor": "middle", fill: "#fffdf9",
+    style: "font-size:10px;font-weight:700;letter-spacing:.3px;font-family:var(--font-mono)"
+  }, g);
+  lbl.textContent = text;
+  setTimeout(() => outer.remove(), 1100);
 }
 
-function startPlay(scene){
+function startPlay(scene) {
+  if (scene.idx >= scene.steps.length - 1) {
+    setStep(scene, 0);
+  }
   scene.playing = true;
   scene.ui.play.textContent = "⏸ Pause";
   scene.ui.play.classList.add("playing");
+
   const tick = () => {
+    const interval = Math.round(4400 / SPEEDS[speedIdx]);
     scene.playTimer = setTimeout(() => {
       if (!scene.playing) return;
-      if (scene.idx >= scene.steps.length - 1){ stopPlay(scene); return; }
+      if (scene.idx >= scene.steps.length - 1) {
+        stopPlay(scene);
+        return;
+      }
       setStep(scene, scene.idx + 1);
       tick();
-    }, 4500);
+    }, interval);
   };
   tick();
 }
-function stopPlay(scene){
+
+function stopPlay(scene) {
   scene.playing = false;
   clearTimeout(scene.playTimer);
   scene.ui.play.textContent = "▶ Play";
@@ -422,420 +1502,458 @@ function stopPlay(scene){
 }
 
 /* ================================================================
-   TAB 1 — FULL STORY (current implementation, Path C-hybrid live)
+   TAB 1 — FULL STORY (C-hybrid live, three audit tables)
    ================================================================ */
 const T1 = {
-  key:"t1",
-  lanes:[
-    {x:20, y:22,  w:1360, h:172, label:"OKTA — INTEGRATOR-2367542.OKTA.COM", badge:"IDENTITY + GOVERNANCE", badgeColor:C.okta},
-    {x:20, y:210, w:1360, h:340, label:"AWS — ACCOUNT 430118826061 · US-WEST-1", badge:"ENFORCEMENT", badgeColor:C.iam},
-    {x:20, y:566, w:1360, h:200, label:"ANALYST WORKSTATION", badge:"QUERY SURFACE", badgeColor:C.claude}
+  key: "t1",
+  lanes: [
+    { x: 20, y: 10,  w: 1360, h: 180, label: "OKTA — INTEGRATOR-2367542.OKTA.COM", badge: "IDENTITY + GOVERNANCE", badgeColor: C.okta },
+    { x: 20, y: 204, w: 1360, h: 364, label: "AWS — OHMGYM SANDBOX · US-WEST-1", badge: "ENFORCEMENT", badgeColor: C.iam },
+    { x: 20, y: 586, w: 1360, h: 208, label: "ANALYST WORKSTATION", badge: "QUERY SURFACE", badgeColor: C.claude }
   ],
-  nodes:[
-    {id:"okta_api",  x:60,   y:70,  w:230, h:100, color:C.okta,    title:"Okta API",
-      lines:["Management API","Private Key JWT (M2M)"]},
-    {id:"okta_group",x:1040, y:62,  w:300, h:112, color:C.okta,    title:"access-jml-audit",
-      lines:["Member: Bryan Wong — GRC Analyst","weinreichchris@gmail.com","manual membership"], badge:"CONFIG-AS-CODE"},
-    {id:"eb_on",     x:60,   y:252, w:180, h:74,  color:C.eb,      title:"EventBridge",
-      lines:["daily · 9:00 AM PT","onboarding schedule"]},
-    {id:"lam_on",    x:300,  y:252, w:200, h:74,  color:C.lambda,  title:"Lambda — onboard",
-      lines:["terraform/aws-onboarding","activates same-day joiners"]},
-    {id:"ddb_on",    x:560,  y:252, w:250, h:74,  color:C.ddb,     title:"ohmgym-onboarding-logs",
-      lines:["DynamoDB · (run_date, user_id)"], badge:"TTL 90d"},
-    {id:"eb_off",    x:60,   y:452, w:180, h:74,  color:C.eb,      title:"EventBridge",
-      lines:["daily · 5:00 PM PT","offboarding schedule"]},
-    {id:"lam_off",   x:300,  y:452, w:200, h:74,  color:C.lambda,  title:"Lambda — offboard",
-      lines:["terraform/aws-offboarding","deactivates same-day leavers"]},
-    {id:"ddb_off",   x:560,  y:452, w:250, h:74,  color:C.ddb,     title:"ohmgym-offboarding-logs",
-      lines:["DynamoDB · (run_date, user_id)"], badge:"TTL 90d"},
-    {id:"iam",       x:880,  y:246, w:300, h:96,  color:C.iam,     title:"IAM ohmgym-grc-jml-audit-read",
-      lines:["Allow: Query · Scan · GetItem ·","BatchGetItem · DescribeTable","on the two audit tables only"], badge:"TERRAFORM"},
-    {id:"sts",       x:880,  y:436, w:220, h:70,  color:C.iam,     title:"AWS STS",
-      lines:["sts:AssumeRole · session grc-test"]},
-    {id:"bryan",     x:1090, y:606, w:250, h:120, color:C.person,  title:"Bryan Wong",
-      lines:["GRC Analyst","weinreichchris@gmail.com"], badge:"PERSONA"},
-    {id:"claude",    x:790,  y:606, w:240, h:120, color:C.claude,  title:"Claude Desktop",
-      lines:["Google OAuth:","weinreichchris@gmail.com"]},
-    {id:"mcp",       x:470,  y:606, w:260, h:120, color:C.claude,  title:"AWS API MCP server",
-      lines:["awslabs.aws-api-mcp-server","AWS_API_MCP_PROFILE_NAME =","ohmgym-grc-jml-audit"], badge:"uvx"},
-    {id:"profile",   x:130,  y:606, w:280, h:120, color:C.neutral, title:"~/.aws/config",
-      lines:["[profile ohmgym-grc-jml-audit]","role_arn = …grc-jml-audit-read","source_profile = default"]}
+  nodes: [
+    { id: "okta_api",   x: 56,   y: 96,  w: 235, h: 80,  color: C.okta,    title: "Okta API",
+      lines: ["Management API", "Private Key JWT (M2M)"] },
+    { id: "okta_group", x: 1030, y: 92,  w: 315, h: 84,  color: C.okta,    title: "access-jml-audit",
+      lines: ["Member: Bryan Wong — GRC Analyst", "bryan.wong@ohmgym.com", "manual membership"], badge: "CONFIG-AS-CODE" },
+
+    { id: "eb_on",      x: 56,   y: 258, w: 185, h: 72,  color: C.eb,      title: "EventBridge",
+      lines: ["daily · 9:00 AM PT", "onboarding schedule"] },
+    { id: "lam_on",     x: 292,  y: 258, w: 205, h: 72,  color: C.lambda,  title: "Lambda — onboard",
+      lines: ["terraform/aws-onboarding", "activates same-day joiners"] },
+    { id: "ddb_on",     x: 548,  y: 258, w: 262, h: 72,  color: C.ddb,     title: "ohmgym-onboarding-logs",
+      lines: ["DynamoDB · (run_date, user_id)"], badge: "TTL 90d" },
+
+    { id: "eb_off",     x: 56,   y: 362, w: 185, h: 72,  color: C.eb,      title: "EventBridge",
+      lines: ["daily · 5:00 PM PT", "offboarding schedule"] },
+    { id: "lam_off",    x: 292,  y: 362, w: 205, h: 72,  color: C.lambda,  title: "Lambda — offboard",
+      lines: ["terraform/aws-offboarding", "deactivates same-day leavers"] },
+    { id: "ddb_off",    x: 548,  y: 362, w: 262, h: 72,  color: C.ddb,     title: "ohmgym-offboarding-logs",
+      lines: ["DynamoDB · (run_date, user_id)"], badge: "TTL 90d" },
+
+    { id: "ddb_rec",    x: 548,  y: 468, w: 262, h: 72,  color: C.ddb,     title: "ohmgym-license-reclaim-logs",
+      lines: ["DynamoDB · reclaim audit trail"], badge: "TTL 90d" },
+
+    { id: "iam",        x: 874,  y: 260, w: 326, h: 102, color: C.iam,     title: "IAM ohmgym-grc-jml-audit-read",
+      lines: ["Allow: Query · Scan · GetItem ·", "BatchGetItem · DescribeTable", "on the three audit tables only"], badge: "TERRAFORM" },
+    { id: "sts",        x: 874,  y: 440, w: 240, h: 72,  color: C.iam,     title: "AWS STS",
+      lines: ["sts:AssumeRole · session grc-test"] },
+
+    { id: "profile",    x: 112,  y: 632, w: 280, h: 120, color: C.neutral, title: "~/.aws/config",
+      lines: ["[profile ohmgym-grc-jml-audit]", "role_arn = …grc-jml-audit-read", "source_profile = default"] },
+    { id: "mcp",        x: 456,  y: 632, w: 268, h: 120, color: C.claude,  title: "AWS API MCP server",
+      lines: ["awslabs.aws-api-mcp-server", "AWS_API_MCP_PROFILE_NAME =", "ohmgym-grc-jml-audit"], badge: "uvx" },
+    { id: "claude",     x: 786,  y: 632, w: 244, h: 120, color: C.claude,  title: "Claude Desktop",
+      lines: ["Google OAuth:", "bryan.wong@ohmgym.com"] },
+    { id: "bryan",      x: 1090, y: 632, w: 254, h: 120, color: C.person,  title: "Bryan Wong",
+      lines: ["GRC Analyst", "bryan.wong@ohmgym.com"], badge: "PERSONA" }
   ],
-  edges:[
-    {id:"e_eb_on",      from:"eb_on",  fa:{side:"right"}, to:"lam_on",  ta:{side:"left"},  color:C.eb},
-    {id:"e_lam_okta",   from:"lam_on", fa:{side:"top"},   to:"okta_api",ta:{side:"bottom",f:0.5}, color:C.okta},
-    {id:"e_lam_ddb",    from:"lam_on", fa:{side:"right"}, to:"ddb_on",  ta:{side:"left"},  color:C.ddb},
-    {id:"e_eb_off",     from:"eb_off", fa:{side:"right"}, to:"lam_off", ta:{side:"left"},  color:C.eb},
-    {id:"e_lamoff_okta",from:"lam_off",to:"okta_api", color:C.okta,
-      d:"M 360 452 C 360 392, 252 402, 252 330 C 252 252, 198 248, 198 170"},
-    {id:"e_lamoff_ddb", from:"lam_off",fa:{side:"right"}, to:"ddb_off", ta:{side:"left"},  color:C.ddb},
-    {id:"e_gov",        from:"okta_group", fa:{side:"bottom",f:0.6}, to:"bryan", ta:{side:"top",f:0.5}, color:C.okta},
-    {id:"e_conv",       from:"okta_group", fa:{side:"bottom",f:0.2},  to:"iam",   ta:{side:"top",f:0.7}, color:C.amber, dashed:true},
-    {id:"e_ask",        from:"bryan",  fa:{side:"left"},  to:"claude",  ta:{side:"right"}, color:C.person},
-    {id:"e_route",      from:"claude", fa:{side:"left"},  to:"mcp",     ta:{side:"right"}, color:C.claude},
-    {id:"e_prof",       from:"mcp",    fa:{side:"left"},  to:"profile", ta:{side:"right"}, color:C.neutral},
-    {id:"e_assume",     from:"mcp",    to:"sts",          color:C.iam,
-      d:"M 715 606 C 715 556, 845 596, 845 546 C 845 516, 872 506, 898 506"},
-    {id:"e_sts_iam",    from:"sts",    fa:{side:"top",f:0.5}, to:"iam", ta:{side:"bottom",f:0.4}, color:C.iam},
-    {id:"e_q_on",       from:"mcp",    to:"ddb_on",       color:C.ddb,
-      d:"M 530 606 C 530 545, 529 515, 533 468 C 537 420, 564 388, 600 326"},
-    {id:"e_q_off",      from:"mcp",    fa:{side:"top",f:0.45}, to:"ddb_off", ta:{side:"bottom",f:0.3}, color:C.ddb}
+  edges: [
+    { id: "e_eb_on",       from: "eb_on",      fa: { side: "right" },       to: "lam_on",  ta: { side: "left" },         color: C.eb },
+    { id: "e_lam_okta",    from: "lam_on",     fa: { side: "top" },         to: "okta_api",ta: { side: "bottom", f: 0.5 }, color: C.okta },
+    { id: "e_lam_ddb",     from: "lam_on",     fa: { side: "right" },       to: "ddb_on",  ta: { side: "left" },         color: C.ddb },
+    { id: "e_eb_off",      from: "eb_off",     fa: { side: "right" },       to: "lam_off", ta: { side: "left" },         color: C.eb },
+    { id: "e_lamoff_okta", from: "lam_off",    to: "okta_api", color: C.okta,
+      d: "M 320 362 C 280 296, 224 252, 198 176" },
+    { id: "e_lamoff_ddb",  from: "lam_off",    fa: { side: "right" },       to: "ddb_off", ta: { side: "left" },         color: C.ddb },
+    { id: "e_gov",         from: "okta_group", fa: { side: "bottom", f: 0.72 }, to: "bryan", ta: { side: "top", f: 0.5 }, color: C.okta },
+    { id: "e_conv",        from: "okta_group", fa: { side: "bottom", f: 0.2 },  to: "iam",   ta: { side: "top", f: 0.72 }, color: C.amber, dashed: true },
+    { id: "e_ask",         from: "bryan",      fa: { side: "left" },        to: "claude",  ta: { side: "right" },        color: C.person },
+    { id: "e_route",       from: "claude",     fa: { side: "left" },        to: "mcp",     ta: { side: "right" },        color: C.claude },
+    { id: "e_prof",        from: "mcp",        fa: { side: "left" },        to: "profile", ta: { side: "right" },        color: C.neutral },
+    { id: "e_assume",      from: "mcp",        to: "sts", color: C.iam,
+      d: "M 724 652 C 818 624, 868 560, 916 512" },
+    { id: "e_sts_iam",     from: "sts",        fa: { side: "top", f: 0.5 }, to: "iam",     ta: { side: "bottom", f: 0.37 }, color: C.iam },
+    { id: "e_q_on",        from: "mcp",        to: "ddb_on", color: C.ddb,
+      d: "M 498 632 C 492 508, 502 384, 548 294" },
+    { id: "e_q_off",       from: "mcp",        to: "ddb_off", color: C.ddb,
+      d: "M 538 632 C 522 538, 520 446, 548 398" },
+    { id: "e_q_rec",       from: "mcp",        fa: { side: "top", f: 0.55 }, to: "ddb_rec", ta: { side: "bottom", f: 0.4 }, color: C.ddb }
   ],
-  steps:[
-    {act:"OVERVIEW", actColor:C.okta,
-     title:"GRC audit access at a glance",
-     caption:"Three planes: Okta is identity and governance, AWS is enforcement, and Claude Desktop is the analyst's query surface. JML Lambdas write audit tables; a GRC analyst reads them — with no IT-Ops admin credentials, no Okta API secrets, and no write path."},
-    {act:"ACT 1 · WRITE PATH", actColor:C.eb,
-     title:"9:00 AM PT — the onboarding run fires",
-     caption:"An EventBridge schedule triggers the onboarding Lambda every morning. The JML automation runs on rails — no human kicks it off.",
-     focus:["eb_on","lam_on"], packets:[{edge:"e_eb_on"}]},
-    {act:"ACT 1 · WRITE PATH", actColor:C.eb,
-     title:"Lambda activates today's joiners in Okta",
-     caption:"The Lambda authenticates to the Okta Management API (Private Key JWT) and GETs accounts in STAGED or PROVISIONED status, searching on each user's start_date attribute. Only users whose start date matches today's run are activated — Okta sends the activation email to the user's email attribute. Each response status becomes part of the audit record.",
-     chip:"GET /api/v1/users?search=profile.start_date eq \"2026-06-12\" and (status eq \"STAGED\" or status eq \"PROVISIONED\")",
-     focus:["lam_on","okta_api"], packets:[{edge:"e_lam_okta"},{edge:"e_lam_okta", rev:true, color:C.green},{edge:"e_lam_okta"}]},
-    {act:"ACT 1 · WRITE PATH", actColor:C.eb,
-     title:"One audit row per (run_date, user_id)",
-     caption:"Each result is written to ohmgym-onboarding-logs: status, department, role title, Okta response code, batch run ID. A 90-day DynamoDB TTL purges rows automatically — retention is enforced by the table, not by policy documents.",
-     focus:["lam_on","ddb_on"], packets:[{edge:"e_lam_ddb"},{edge:"e_lam_ddb"}]},
-    {act:"ACT 1 · WRITE PATH", actColor:C.eb,
-     title:"5:00 PM PT — the offboarding mirror",
-     caption:"The same pattern runs in reverse at end of day: EventBridge fires the offboarding Lambda, which GETs ACTIVE accounts searching on each user's end_date attribute. Only users whose end date matches today's run are deactivated, and every result is written to ohmgym-offboarding-logs. Two tables now hold the full joiner/leaver audit trail.",
-     chip:"GET /api/v1/users?search=profile.end_date eq \"2026-06-12\" and status eq \"ACTIVE\"",
-     focus:["eb_off","lam_off","okta_api","ddb_off"],
-     packets:[{edge:"e_eb_off"},{edge:"e_lamoff_okta"},{edge:"e_lamoff_okta", rev:true, color:C.green},{edge:"e_lamoff_ddb"}]},
-    {act:"ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor:C.claude,
-     title:"Governance first: the access-jml-audit group",
-     caption:"Bryan Wong (GRC Analyst) is gated by the access-jml-audit Okta group — declared in config/okta/desired-state.json and applied with reconcile_config.py. The group is the governance record of who may read; the dashed amber link to the IAM role is by email convention (more on that in Tab ②).",
-     focus:["okta_group","bryan"], edges:["e_conv"], packets:[{edge:"e_gov"}]},
-    {act:"ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor:C.claude,
-     title:"Bryan asks Claude Desktop a question",
-     caption:"He signs into Claude Desktop with the same Google identity as his Okta login, and asks in plain English — no console, no SQL, no CLI flags.",
-     chip:"Query ohmgym-onboarding-logs for run_date 2026-06-12 in us-west-1.",
-     focus:["bryan","claude"], packets:[{edge:"e_ask"}]},
-    {act:"ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor:C.claude,
-     title:"Claude routes the request to the AWS API MCP server",
-     caption:"Claude Desktop is configured with awslabs.aws-api-mcp-server (launched via uvx), pinned to region us-west-1 and to one named AWS profile. The model translates the question into a DynamoDB API call.",
-     focus:["claude","mcp"], packets:[{edge:"e_route"}]},
-    {act:"ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor:C.claude,
-     title:"The MCP server resolves an assume-role profile",
-     caption:"Profile ohmgym-grc-jml-audit in ~/.aws/config doesn't hold credentials of its own — it names the role ARN to assume. The analyst never touches long-lived keys for the GRC role.",
-     focus:["mcp","profile"], packets:[{edge:"e_prof"},{edge:"e_prof", rev:true, color:C.green}]},
-    {act:"ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor:C.iam,
-     title:"STS AssumeRole → temporary, scoped credentials",
-     caption:"STS issues short-lived credentials for ohmgym-grc-jml-audit-read (session: grc-test). The role and its inline policy are Terraform-managed in terraform/aws-grc-audit/ — 3 resources, fully reviewable in code.",
-     focus:["mcp","sts","iam"],
-     packets:[{edge:"e_assume"},{edge:"e_sts_iam"},{edge:"e_assume", rev:true, color:C.green}]},
-    {act:"ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor:C.ddb,
-     title:"Read-only query against the audit tables",
-     caption:"The inline policy allows exactly five actions — Query, Scan, GetItem, BatchGetItem, DescribeTable — on exactly two table ARNs. No Secrets Manager, no Lambda, no dynamodb:* wildcard.",
-     focus:["mcp","iam","ddb_on","ddb_off"],
-     packets:[{edge:"e_q_on"},{edge:"e_q_off"}]},
-    {act:"ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor:C.green,
-     title:"Rows return — Claude answers in plain English",
-     caption:"The audit rows flow back through the MCP server and Claude summarizes them: which joiners succeeded, which runs errored, which departments were touched. GRC gets answers, not access keys.",
-     focus:["ddb_on","mcp","claude","bryan"],
-     packets:[{edge:"e_q_on", rev:true, color:C.green},{edge:"e_route", rev:true, color:C.green},{edge:"e_ask", rev:true, color:C.green}]},
-    {act:"ACT 2 · SECURITY BEAT", actColor:C.red,
-     title:"And if Claude tries to write? Denied.",
-     caption:"PutItem under the GRC role returns AccessDeniedException — validated live, and asserted in tests/integration/test_jml_aws_live.py. Combined with the 90-day TTL, GRC can only ever read the retained history.",
-     focus:["mcp","iam","ddb_off"],
-     packets:[{edge:"e_q_off", blocked:true, color:C.red}]}
+  steps: [
+    { act: "OVERVIEW", actColor: C.okta,
+      title: "GRC audit access at a glance",
+      caption: "Three planes: Okta is identity and governance, AWS is enforcement, and Claude Desktop is the analyst's query surface. JML and license-reclaim Lambdas write three DynamoDB audit tables; a GRC analyst reads them — with no IT-Ops admin credentials, no Okta API secrets, and no write path." },
+    { act: "ACT 1 · WRITE PATH", actColor: C.eb,
+      title: "9:00 AM PT — the onboarding run fires",
+      caption: "An EventBridge schedule triggers the onboarding Lambda every morning. The JML automation runs on rails — no human kicks it off.",
+      focus: ["eb_on", "lam_on"], packets: [{ edge: "e_eb_on" }] },
+    { act: "ACT 1 · WRITE PATH", actColor: C.eb,
+      title: "Lambda activates today's joiners in Okta",
+      caption: "The Lambda authenticates to the Okta Management API (Private Key JWT) and searches for STAGED or PROVISIONED accounts whose profile.startDate matches today's PT date. Each activation response becomes part of the audit record.",
+      chip: 'GET /api/v1/users?search=profile.startDate eq "2026-06-12" and (status eq "STAGED" or status eq "PROVISIONED")',
+      focus: ["lam_on", "okta_api"], packets: [{ edge: "e_lam_okta" }, { edge: "e_lam_okta", rev: true, color: C.green }, { edge: "e_lam_okta" }] },
+    { act: "ACT 1 · WRITE PATH", actColor: C.eb,
+      title: "One audit row per (run_date, user_id)",
+      caption: "Each result is written to ohmgym-onboarding-logs: status, department, role title, Okta response code, batch run ID. A 90-day DynamoDB TTL purges rows automatically — retention is enforced by the table, not by policy documents.",
+      focus: ["lam_on", "ddb_on"], packets: [{ edge: "e_lam_ddb" }, { edge: "e_lam_ddb" }] },
+    { act: "ACT 1 · WRITE PATH", actColor: C.eb,
+      title: "5:00 PM PT — the offboarding mirror",
+      caption: "The same pattern runs in reverse at end of day: EventBridge fires the offboarding Lambda, which queries ACTIVE or PROVISIONED accounts whose profile.endDate matches today, revokes sessions, deactivates them, and logs every result to ohmgym-offboarding-logs.",
+      chip: 'GET /api/v1/users?search=profile.endDate eq "2026-06-12" and (status eq "ACTIVE" or status eq "PROVISIONED")',
+      focus: ["eb_off", "lam_off", "okta_api", "ddb_off"],
+      packets: [{ edge: "e_eb_off" }, { edge: "e_lamoff_okta" }, { edge: "e_lamoff_okta", rev: true, color: C.green }, { edge: "e_lamoff_ddb" }] },
+    { act: "ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor: C.claude,
+      title: "Governance first: the access-jml-audit group",
+      caption: "Bryan Wong (GRC Analyst) is gated by the access-jml-audit Okta group — declared in config/okta/desired-state.json and applied with reconcile_config.py. The group records who may read; the dashed amber link to the IAM role is by email convention (more on that in Tab ②).",
+      focus: ["okta_group", "bryan"], edges: ["e_conv"], packets: [{ edge: "e_gov" }] },
+    { act: "ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor: C.claude,
+      title: "Bryan asks Claude Desktop a question",
+      caption: "He signs into Claude Desktop with the same corporate identity as his Okta login, and asks in plain English — no AWS console, no SQL, no CLI flags.",
+      chip: "Query ohmgym-onboarding-logs for run_date 2026-06-12 in us-west-1.",
+      focus: ["bryan", "claude"], packets: [{ edge: "e_ask" }] },
+    { act: "ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor: C.claude,
+      title: "Claude routes the request to the AWS API MCP server",
+      caption: "Claude Desktop is configured with awslabs.aws-api-mcp-server (launched via uvx), pinned to region us-west-1 and to one named AWS profile. The model translates the question into a DynamoDB API call.",
+      focus: ["claude", "mcp"], packets: [{ edge: "e_route" }] },
+    { act: "ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor: C.claude,
+      title: "The MCP server resolves an assume-role profile",
+      caption: "Profile ohmgym-grc-jml-audit in ~/.aws/config holds no keys of its own — it names the role ARN to assume. The analyst never touches long-lived credentials for the GRC role.",
+      focus: ["mcp", "profile"], packets: [{ edge: "e_prof" }, { edge: "e_prof", rev: true, color: C.green }] },
+    { act: "ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor: C.iam,
+      title: "STS AssumeRole → temporary, scoped credentials",
+      caption: "STS issues short-lived credentials for ohmgym-grc-jml-audit-read (session: grc-test). The role and its inline policy are Terraform-managed in terraform/aws-grc-audit/ and fully reviewable in code.",
+      focus: ["mcp", "sts", "iam"],
+      packets: [{ edge: "e_assume" }, { edge: "e_sts_iam" }, { edge: "e_assume", rev: true, color: C.green }] },
+    { act: "ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor: C.ddb,
+      title: "Read-only query across all three audit tables",
+      caption: "The inline policy allows exactly five actions — Query, Scan, GetItem, BatchGetItem, DescribeTable — on exactly three table ARNs: onboarding-logs, offboarding-logs, and license-reclaim-logs. No Secrets Manager, no Lambda, no dynamodb:* wildcard.",
+      focus: ["mcp", "iam", "ddb_on", "ddb_off", "ddb_rec"],
+      packets: [{ edge: "e_q_on" }, { edge: "e_q_off" }, { edge: "e_q_rec" }] },
+    { act: "ACT 2 · READ PATH (C-HYBRID · LIVE)", actColor: C.green,
+      title: "Rows return — Claude answers in plain English",
+      caption: "The audit rows flow back through the MCP server and Claude summarizes them: which joiners succeeded, which leavers errored, and which SaaS seats were reclaimed. GRC gets answers, not access keys.",
+      focus: ["ddb_on", "mcp", "claude", "bryan"],
+      packets: [{ edge: "e_q_on", rev: true, color: C.green }, { edge: "e_route", rev: true, color: C.green }, { edge: "e_ask", rev: true, color: C.green }] },
+    { act: "ACT 2 · SECURITY BEAT", actColor: C.red,
+      title: "And if Claude tries to write? Denied.",
+      caption: "PutItem under the GRC role returns AccessDeniedException — asserted in tests/integration/test_jml_aws_live.py. Combined with the 90-day TTL, GRC can only ever read retained audit history.",
+      focus: ["mcp", "iam", "ddb_off"],
+      packets: [{ edge: "e_q_off", blocked: true, color: C.red }] }
   ]
 };
 
 /* ================================================================
-   TAB 2 — ACCESS PATHS: IDEAL (A/B) vs CURRENT (C-HYBRID)
+   TAB 2 — ACCESS PATHS: IDEAL (A) vs DEPLOYED (B) vs LIVE (C-HYBRID)
    ================================================================ */
 const T2 = {
-  key:"t2",
-  lanes:[
-    {x:20,  y:20,  w:1360, h:160, label:"OKTA — IDENTITY + GOVERNANCE", badge:"SOURCE OF TRUTH", badgeColor:C.okta},
-    {x:40,  y:200, w:360,  h:350, label:"PATH A — OKTA SAML FEDERATION", badge:"DEFERRED · IDEAL", badgeColor:C.okta, badgeBottom:true},
-    {x:480, y:200, w:360,  h:350, label:"PATH B — IDENTITY CENTER SSO", badge:"TF READY · BLOCKED", badgeColor:C.cyan, badgeBottom:true},
-    {x:960, y:200, w:400,  h:350, label:"PATH C — HYBRID", badge:"LIVE", badgeColor:C.green, badgeBottom:true},
-    {x:20,  y:570, w:1360, h:220, label:"AWS — ENFORCEMENT · 430118826061 · US-WEST-1", badge:"TERRAFORM", badgeColor:C.iam}
+  key: "t2",
+  lanes: [
+    { x: 20,  y: 20,  w: 1360, h: 152, label: "OKTA — IDENTITY + GOVERNANCE", badge: "SOURCE OF TRUTH", badgeColor: C.okta },
+    { x: 40,  y: 196, w: 360,  h: 350, label: "PATH A — OKTA SAML FEDERATION", badge: "DEFERRED · IDEAL", badgeColor: C.okta, badgeBottom: true },
+    { x: 480, y: 196, w: 360,  h: 350, label: "PATH B — IDENTITY CENTER SSO", badge: "DEPLOYED · AWS ORG", badgeColor: C.cyan, badgeBottom: true },
+    { x: 960, y: 196, w: 400,  h: 350, label: "PATH C — HYBRID", badge: "LIVE · MCP", badgeColor: C.green, badgeBottom: true },
+    { x: 20,  y: 566, w: 1360, h: 226, label: "AWS — OHMGYM SANDBOX · US-WEST-1", badge: "TERRAFORM", badgeColor: C.iam }
   ],
-  nodes:[
-    {id:"okta_group2", x:520, y:50, w:360, h:110, color:C.okta, title:"Okta — access-jml-audit",
-      lines:["Bryan Wong · GRC Analyst","weinreichchris@gmail.com","config-as-code group"], badge:"GOVERNANCE"},
-    // Path A (ghost)
-    {id:"samlA", x:70, y:250, w:300, h:64, color:C.okta, ghost:true, title:"Okta SAML app → AWS",
-      lines:["assertion carries group membership"]},
-    {id:"idcA",  x:70, y:344, w:300, h:64, color:C.okta, ghost:true, title:"IAM Identity Center",
-      lines:["external IdP: Okta"]},
-    {id:"psA",   x:70, y:438, w:300, h:64, color:C.okta, ghost:true, title:"Permission set",
-      lines:["JMLAuditReadOnly"]},
-    // Path B (ghost)
-    {id:"idcB",  x:510, y:300, w:300, h:64, color:C.cyan, ghost:true, title:"IAM Identity Center SSO",
-      lines:["sso.tf · instance not enabled"]},
-    {id:"psB",   x:510, y:430, w:300, h:64, color:C.cyan, ghost:true, title:"JMLAuditReadOnly + user",
-      lines:["Identity Store: grc_analyst"]},
-    // Path C (live)
-    {id:"bryanC", x:990, y:246, w:340, h:70, color:C.claude, title:"Bryan Wong → Claude Desktop",
-      lines:["Google OAuth: same Gmail as Okta login"]},
-    {id:"mcpC",   x:990, y:346, w:340, h:70, color:C.claude, title:"AWS API MCP server",
-      lines:["profile ohmgym-grc-jml-audit"]},
-    {id:"stsC",   x:990, y:446, w:340, h:64, color:C.iam, title:"STS AssumeRole",
-      lines:["temporary scoped credentials"]},
-    // shared enforcement
-    {id:"iam2", x:520, y:588, w:360, h:78, color:C.iam, title:"IAM ohmgym-grc-jml-audit-read",
-      lines:["read-only on the two audit tables"], badge:"TERRAFORM"},
-    {id:"ddb2", x:520, y:696, w:360, h:74, color:C.ddb, title:"DynamoDB audit tables",
-      lines:["onboarding-logs · offboarding-logs"], badge:"TTL 90d"}
+  nodes: [
+    { id: "okta_group2", x: 520, y: 48,  w: 360, h: 106, color: C.okta, title: "Okta — access-jml-audit",
+      lines: ["Bryan Wong · GRC Analyst", "bryan.wong@ohmgym.com", "config-as-code group"], badge: "GOVERNANCE" },
+
+    // Path A (deferred ideal ghost)
+    { id: "samlA", x: 70, y: 244, w: 300, h: 66, color: C.okta, ghost: true, title: "Okta SAML app → AWS",
+      lines: ["assertion carries group membership"] },
+    { id: "idcA",  x: 70, y: 340, w: 300, h: 66, color: C.okta, ghost: true, title: "IAM Identity Center",
+      lines: ["external IdP: Okta"] },
+    { id: "psA",   x: 70, y: 436, w: 300, h: 66, color: C.okta, ghost: true, title: "Permission set",
+      lines: ["JMLAuditReadOnly"] },
+
+    // Path B (deployed in AWS Org)
+    { id: "idcB",  x: 510, y: 288, w: 300, h: 72, color: C.cyan, title: "IAM Identity Center SSO",
+      lines: ["terraform/aws-identity-center/", "AWS Org instance enabled"], badge: "DEPLOYED" },
+    { id: "psB",   x: 510, y: 416, w: 300, h: 72, color: C.cyan, title: "JMLAuditReadOnly + user",
+      lines: ["Identity Store: grc_analyst", "account assignment active"] },
+
+    // Path C (live MCP)
+    { id: "bryanC", x: 990, y: 242, w: 340, h: 70, color: C.claude, title: "Bryan Wong → Claude Desktop",
+      lines: ["Google OAuth: same identity as Okta"] },
+    { id: "mcpC",   x: 990, y: 342, w: 340, h: 70, color: C.claude, title: "AWS API MCP server",
+      lines: ["profile ohmgym-grc-jml-audit"] },
+    { id: "stsC",   x: 990, y: 442, w: 340, h: 66, color: C.iam, title: "STS AssumeRole",
+      lines: ["temporary scoped credentials"] },
+
+    // Shared enforcement
+    { id: "iam2", x: 510, y: 590, w: 380, h: 74, color: C.iam, title: "IAM ohmgym-grc-jml-audit-read",
+      lines: ["read-only on the three audit tables"], badge: "TERRAFORM" },
+    { id: "ddb2", x: 455, y: 696, w: 490, h: 74, color: C.ddb, title: "DynamoDB audit tables",
+      lines: ["onboarding-logs · offboarding-logs · license-reclaim-logs"], badge: "TTL 90d" }
   ],
-  edges:[
-    {id:"a1", from:"okta_group2", fa:{side:"left"},  to:"samlA", ta:{side:"top"},   color:C.okta, dashed:true},
-    {id:"a2", from:"samlA", fa:{side:"bottom"}, to:"idcA",  ta:{side:"top"},   color:C.okta, dashed:true},
-    {id:"a3", from:"idcA",  fa:{side:"bottom"}, to:"psA",   ta:{side:"top"},   color:C.okta, dashed:true},
-    {id:"a4", from:"psA",   fa:{side:"bottom"}, to:"iam2",  ta:{side:"left"},  color:C.okta, dashed:true},
-    {id:"b1", from:"okta_group2", fa:{side:"bottom",f:0.5}, to:"idcB", ta:{side:"top"}, color:C.cyan, dashed:true},
-    {id:"b2", from:"idcB",  fa:{side:"bottom"}, to:"psB",   ta:{side:"top"},   color:C.cyan, dashed:true},
-    {id:"b3", from:"psB",   fa:{side:"bottom"}, to:"iam2",  ta:{side:"top",f:0.2}, color:C.cyan, dashed:true},
-    {id:"c1", from:"okta_group2", fa:{side:"right"}, to:"bryanC", ta:{side:"top"}, color:C.claude},
-    {id:"c2", from:"bryanC",fa:{side:"bottom"}, to:"mcpC",  ta:{side:"top"},   color:C.claude},
-    {id:"c3", from:"mcpC",  fa:{side:"bottom"}, to:"stsC",  ta:{side:"top"},   color:C.iam},
-    {id:"c4", from:"stsC",  fa:{side:"bottom"}, to:"iam2",  ta:{side:"right"}, color:C.iam},
-    {id:"gap",from:"okta_group2", fa:{side:"bottom",f:0.95}, to:"iam2", ta:{side:"top",f:0.95}, color:C.amber, dashed:true},
-    {id:"d1", from:"iam2",  fa:{side:"bottom"}, to:"ddb2",  ta:{side:"top"},   color:C.ddb}
+  edges: [
+    { id: "a1",  from: "okta_group2", fa: { side: "left" },            to: "samlA",  ta: { side: "top" },          color: C.okta, dashed: true },
+    { id: "a2",  from: "samlA",       fa: { side: "bottom" },          to: "idcA",   ta: { side: "top" },          color: C.okta, dashed: true },
+    { id: "a3",  from: "idcA",        fa: { side: "bottom" },          to: "psA",    ta: { side: "top" },          color: C.okta, dashed: true },
+    { id: "a4",  from: "psA",         fa: { side: "bottom" },          to: "iam2",   ta: { side: "left" },         color: C.okta, dashed: true },
+    { id: "b1",  from: "okta_group2", fa: { side: "bottom", f: 0.45 }, to: "idcB",   ta: { side: "top" },          color: C.cyan },
+    { id: "b2",  from: "idcB",        fa: { side: "bottom" },          to: "psB",    ta: { side: "top" },          color: C.cyan },
+    { id: "b3",  from: "psB",         fa: { side: "bottom" },          to: "iam2",   ta: { side: "top", f: 0.35 }, color: C.cyan },
+    { id: "c1",  from: "okta_group2", fa: { side: "right" },           to: "bryanC", ta: { side: "top" },          color: C.claude },
+    { id: "c2",  from: "bryanC",      fa: { side: "bottom" },          to: "mcpC",   ta: { side: "top" },          color: C.claude },
+    { id: "c3",  from: "mcpC",        fa: { side: "bottom" },          to: "stsC",   ta: { side: "top" },          color: C.iam },
+    { id: "c4",  from: "stsC",        fa: { side: "bottom" },          to: "iam2",   ta: { side: "right" },        color: C.iam },
+    { id: "gap", from: "okta_group2", fa: { side: "bottom", f: 0.94 }, to: "iam2",   ta: { side: "top", f: 0.92 }, color: C.amber, dashed: true },
+    { id: "d1",  from: "iam2",        fa: { side: "bottom" },          to: "ddb2",   ta: { side: "top" },          color: C.ddb }
   ],
-  steps:[
-    {act:"OVERVIEW", actColor:C.okta,
-     title:"Three candidate access paths, one enforcement point",
-     caption:"Every path ends at the same Terraform-managed IAM role and the same two DynamoDB tables. What differs is how Okta governance connects to AWS enforcement: Path A is the ideal (SAML federation), Path B is Terraform-ready but blocked, Path C-hybrid is what's live today."},
-    {act:"PATH A · IDEAL (DEFERRED)", actColor:C.okta,
-     title:"Okta SAML → IAM Identity Center federation",
-     caption:"In the ideal state, Okta is the external IdP for Identity Center. The SAML assertion carries group membership, Identity Center maps it to the JMLAuditReadOnly permission set, and removing Bryan from access-jml-audit removes his AWS access instantly. Governance IS enforcement — no convention, no gap.",
-     focus:["okta_group2","samlA","idcA","psA","iam2"],
-     packets:[{edge:"a1"},{edge:"a2"},{edge:"a3"},{edge:"a4"}]},
-    {act:"PATH B · TERRAFORM READY (BLOCKED)", actColor:C.cyan,
-     title:"Identity Center SSO — built, waiting on a flag",
-     caption:"sso.tf already defines the JMLAuditReadOnly permission set, an Identity Store user, and the account assignment — all conditional. It's blocked because sandbox account 430118826061 isn't in an AWS Organization, so Identity Center can't be enabled. Activation is one variable: identity_center_instance_arn.",
-     focus:["okta_group2","idcB","psB","iam2"],
-     packets:[{edge:"b1"},{edge:"b2"},{edge:"b3"}]},
-    {act:"PATH C · LIVE TODAY", actColor:C.green,
-     title:"C-hybrid, step 1 — Okta gates the human",
-     caption:"With federation unavailable, Okta still governs: only access-jml-audit members get the AWS profile. Bryan's Okta login and his Claude Desktop Google OAuth are the same Gmail — that email is the identity link between the two worlds.",
-     focus:["okta_group2","bryanC"], packets:[{edge:"c1"}]},
-    {act:"PATH C · LIVE TODAY", actColor:C.green,
-     title:"C-hybrid, step 2 — natural language becomes an API call",
-     caption:"Bryan asks Claude Desktop a question; the AWS API MCP server turns it into a DynamoDB call under the ohmgym-grc-jml-audit profile. The analyst experience is conversational, the plumbing is standard AWS SDK.",
-     chip:"Scan the first 10 rows from ohmgym-offboarding-logs.",
-     focus:["bryanC","mcpC"], packets:[{edge:"c2"}]},
-    {act:"PATH C · LIVE TODAY", actColor:C.iam,
-     title:"C-hybrid, step 3 — STS AssumeRole into the read role",
-     caption:"The profile names the role ARN; STS issues temporary credentials for ohmgym-grc-jml-audit-read. No long-lived keys for the GRC role, and every session is visible in CloudTrail as an AssumeRole event.",
-     focus:["mcpC","stsC","iam2"], packets:[{edge:"c3"},{edge:"c4"}]},
-    {act:"PATH C · LIVE TODAY", actColor:C.ddb,
-     title:"C-hybrid, step 4 — scoped read, nothing else",
-     caption:"Query/Scan/GetItem/BatchGetItem/DescribeTable on two named table ARNs. Writes return AccessDeniedException (validated live), and the 90-day TTL bounds what history GRC can ever see.",
-     focus:["iam2","ddb2"],
-     packets:[{edge:"d1"},{edge:"d1", rev:true, color:C.green}]},
-    {act:"THE HONEST GAP", actColor:C.amber,
-     title:"Governance vs enforcement — and the upgrade path",
-     caption:"In C-hybrid, the Okta group and the IAM role are linked by email convention (amber dashed line), not by API sync — removing Bryan from the group doesn't revoke AWS by itself. Path A closes that gap structurally. Roadmap: enable Identity Center (B), federate Okta (A), and sync group membership to assignments via API in the meantime.",
-     focus:["okta_group2","iam2","samlA","idcA","psA"],
-     edges:["a1","a2","a3","a4"],
-     packets:[{edge:"gap", color:C.amber},{edge:"gap", rev:true, color:C.amber}]}
+  steps: [
+    { act: "OVERVIEW", actColor: C.okta,
+      title: "Three access paths, one enforcement point",
+      caption: "Every path terminates at the same Terraform-managed IAM read role and the same three DynamoDB audit tables. Path A is the ideal SAML federation upgrade, Path B is deployed in the AWS Organization via terraform/aws-identity-center/, and Path C-hybrid serves live MCP analyst queries today." },
+    { act: "PATH A · IDEAL (DEFERRED)", actColor: C.okta,
+      title: "Okta SAML → IAM Identity Center federation",
+      caption: "In the target state, Okta acts as the external IdP for Identity Center. The SAML assertion carries group membership, Identity Center maps it to the JMLAuditReadOnly permission set, and removing Bryan from access-jml-audit revokes AWS access automatically — zero convention gap.",
+      focus: ["okta_group2", "samlA", "idcA", "psA", "iam2"],
+      packets: [{ edge: "a1" }, { edge: "a2" }, { edge: "a3" }, { edge: "a4" }] },
+    { act: "PATH B · DEPLOYED (AWS ORG)", actColor: C.cyan,
+      title: "Identity Center SSO — live via terraform/aws-identity-center/",
+      caption: "With the sandbox moved into an AWS Organization, terraform/aws-identity-center/ provisions the JMLAuditReadOnly permission set, Identity Store user (grc_analyst), and account assignment for read-only console and CLI access across all three audit tables.",
+      focus: ["okta_group2", "idcB", "psB", "iam2"],
+      packets: [{ edge: "b1" }, { edge: "b2" }, { edge: "b3" }] },
+    { act: "PATH C · LIVE TODAY", actColor: C.green,
+      title: "C-hybrid, step 1 — Okta gates the human",
+      caption: "For conversational queries via Claude Desktop, Okta still governs membership: only access-jml-audit members receive the AWS assume-role profile, linked to the same corporate identity.",
+      focus: ["okta_group2", "bryanC"], packets: [{ edge: "c1" }] },
+    { act: "PATH C · LIVE TODAY", actColor: C.green,
+      title: "C-hybrid, step 2 — natural language becomes an API call",
+      caption: "Bryan asks Claude Desktop a question; the AWS API MCP server turns it into a DynamoDB call under the ohmgym-grc-jml-audit profile. The analyst experience is conversational, while the plumbing stays standard AWS SDK.",
+      chip: "Scan the first 10 rows from ohmgym-offboarding-logs.",
+      focus: ["bryanC", "mcpC"], packets: [{ edge: "c2" }] },
+    { act: "PATH C · LIVE TODAY", actColor: C.iam,
+      title: "C-hybrid, step 3 — STS AssumeRole into the read role",
+      caption: "The profile names the role ARN; STS issues temporary credentials for ohmgym-grc-jml-audit-read. No long-lived keys for the GRC role, and every session appears in CloudTrail as an AssumeRole event.",
+      focus: ["mcpC", "stsC", "iam2"], packets: [{ edge: "c3" }, { edge: "c4" }] },
+    { act: "PATH C · LIVE TODAY", actColor: C.ddb,
+      title: "C-hybrid, step 4 — scoped read across all three tables",
+      caption: "Query, Scan, GetItem, BatchGetItem, and DescribeTable on three named table ARNs: onboarding-logs, offboarding-logs, and license-reclaim-logs. Writes return AccessDeniedException, and the 90-day TTL bounds retained history.",
+      focus: ["iam2", "ddb2"],
+      packets: [{ edge: "d1" }, { edge: "d1", rev: true, color: C.green }] },
+    { act: "THE HONEST GAP", actColor: C.amber,
+      title: "Governance vs enforcement — closing the loop",
+      caption: "Even with Path B deployed, Okta group membership and Identity Store / IAM access aren't yet SCIM-federated (amber dashed line). Completing Path A (Okta as external IdP for Identity Center) closes that gap structurally so offboarding removes AWS access instantly.",
+      focus: ["okta_group2", "iam2", "samlA", "idcA", "psA"],
+      edges: ["a1", "a2", "a3", "a4"],
+      packets: [{ edge: "gap", color: C.amber }, { edge: "gap", rev: true, color: C.amber }] }
   ]
 };
 
 /* ================================================================
-   TAB 3 — LICENSE RECLAMATION (human-in-the-loop, Phases 0–4 live)
+   TAB 3 — LICENSE RECLAMATION (Human-in-the-Loop)
    ================================================================ */
 const T3 = {
-  key:"t3",
-  lanes:[
-    {x:20,  y:22,  w:1360, h:108, label:"OKTA — INTEGRATOR-2367542.OKTA.COM", badge:"IDENTITY", badgeColor:C.okta},
-    {x:20,  y:146, w:1360, h:330, label:"AWS — OHMGYM ACCOUNT 882248517627 · US-WEST-1", badge:"SCAN + RECLAIM AUTOMATION", badgeColor:C.iam},
-    {x:20,  y:492, w:1360, h:128, label:"NON-SCIM SAAS — WHERE PAID SEATS ORPHAN", badge:"SEAT SPEND", badgeColor:C.amber},
-    {x:20,  y:636, w:640,  h:160, label:"WORK QUEUE + VISIBILITY", badge:"JSM + SLACK", badgeColor:C.cyan},
-    {x:680, y:636, w:700,  h:160, label:"SERVICE DESK — HUMAN-IN-THE-LOOP", badge:"APPROVAL", badgeColor:C.person}
+  key: "t3",
+  lanes: [
+    { x: 20,  y: 16,  w: 1360, h: 112, label: "OKTA — INTEGRATOR-2367542.OKTA.COM", badge: "IDENTITY", badgeColor: C.okta },
+    { x: 20,  y: 142, w: 1360, h: 336, label: "AWS — OHMGYM SANDBOX · US-WEST-1", badge: "SCAN + RECLAIM AUTOMATION", badgeColor: C.iam },
+    { x: 20,  y: 492, w: 1360, h: 126, label: "NON-SCIM SAAS — WHERE PAID SEATS ORPHAN", badge: "SEAT SPEND", badgeColor: C.amber },
+    { x: 20,  y: 634, w: 640,  h: 162, label: "WORK QUEUE + VISIBILITY", badge: "JSM + SLACK", badgeColor: C.cyan },
+    { x: 680, y: 634, w: 700,  h: 162, label: "SERVICE DESK — HUMAN-IN-THE-LOOP", badge: "APPROVAL", badgeColor: C.person }
   ],
-  nodes:[
-    {id:"okta3",    x:60,   y:54,  w:330, h:62,  color:C.okta,   title:"Okta — Erin Patel, last day",
-      lines:["session revoked · account deactivated"]},
-    {id:"offboard", x:60,   y:186, w:240, h:80,  color:C.lambda, title:"Offboarding Lambda",
-      lines:["EventBridge · daily 5:00 PM PT","deactivates today's leavers"], badge:"UPSTREAM"},
-    {id:"event",    x:360,  y:190, w:220, h:64,  color:C.eb,     title:"leaver.completed",
-      lines:["\"a leaver just finished\"","email · okta id · github login"]},
-    {id:"dlq",      x:360,  y:280, w:220, h:52,  color:C.neutral, ghost:true, title:"Retry holding queue",
-      lines:["2 retries → SQS DLQ"]},
-    {id:"scanner",  x:640,  y:186, w:250, h:84,  color:C.lambda, title:"License Scanner",
-      lines:["finds orphaned paid seats","ohmgym-license-scanner"], badge:"READ-ONLY"},
-    {id:"readsec",  x:640,  y:360, w:250, h:56,  color:C.iam,    title:"Read-only secrets",
-      lines:["scanner can look, never touch"]},
-    {id:"ddb3",     x:950,  y:186, w:300, h:84,  color:C.ddb,    title:"Reclaim audit table",
-      lines:["ohmgym-license-reclaim-logs","status: ticketed → reclaimed"], badge:"TTL 90d"},
-    {id:"broker",   x:950,  y:336, w:200, h:96,  color:C.iam,    title:"Reclaim Broker",
-      lines:["the only door that revokes","validates ticket + findings"], badge:"ONLY WRITE PATH"},
-    {id:"writesec", x:1180, y:356, w:190, h:56,  color:C.iam,    title:"Write secrets",
-      lines:["scanner can't read these"]},
-    {id:"github",   x:240,  y:528, w:230, h:70,  color:C.gh,     title:"GitHub",
-      lines:["org ohmgym-sandbox","Erin: paid org seat"], badge:"SEAT"},
-    {id:"linear",   x:520,  y:528, w:230, h:70,  color:C.lin,    title:"Linear",
-      lines:["workspace it-systems-sandbox","Erin: not a member"]},
-    {id:"jira",     x:800,  y:528, w:230, h:70,  color:C.jirab,  title:"Jira",
-      lines:["buffett-dev.atlassian.net","Erin: product access"], badge:"SEAT"},
-    {id:"figma",    x:1080, y:528, w:230, h:70,  color:C.neutral, ghost:true, title:"Figma — parked",
-      lines:["no members API on this plan","enabled: false in catalog"]},
-    {id:"slack3",   x:45,   y:672, w:230, h:100, color:C.slack,  title:"Slack #leaver-it-ops",
-      lines:["same-day visibility","not the work queue"]},
-    {id:"jsm",      x:320,  y:672, w:310, h:100, color:C.cyan,   title:"JSM ticket SUP-3",
-      lines:["License Reclamation request","leaver · apps: github, jira · run id"], badge:"WORK QUEUE"},
-    {id:"copilot",  x:740,  y:672, w:300, h:100, color:C.claude, title:"Cursor / Claude copilot",
-      lines:["reads the ticket via Atlassian MCP","holds zero revoke credentials"], badge:"AI SKILL"},
-    {id:"agent",    x:1090, y:672, w:250, h:100, color:C.person, title:"IT-Ops agent",
-      lines:["owns the reclaim queue","says yes before any revoke"], badge:"HUMAN"}
+  nodes: [
+    { id: "okta3",    x: 60,   y: 56,  w: 330, h: 58,  color: C.okta,    title: "Okta — Erin Patel, last day",
+      lines: ["session revoked · account deactivated"] },
+
+    { id: "offboard", x: 60,   y: 200, w: 240, h: 78,  color: C.lambda,  title: "Offboarding Lambda",
+      lines: ["EventBridge · daily 5:00 PM PT", "deactivates today's leavers"], badge: "UPSTREAM" },
+    { id: "event",    x: 356,  y: 204, w: 222, h: 64,  color: C.eb,      title: "leaver.completed",
+      lines: ['"a leaver just finished"', "email · okta id · github login"] },
+    { id: "dlq",      x: 356,  y: 294, w: 222, h: 52,  color: C.neutral, ghost: true, title: "Retry holding queue",
+      lines: ["2 retries → SQS DLQ"] },
+    { id: "scanner",  x: 636,  y: 200, w: 254, h: 78,  color: C.lambda,  title: "License Scanner",
+      lines: ["finds orphaned paid seats", "ohmgym-license-scanner"], badge: "READ-ONLY" },
+    { id: "readsec",  x: 636,  y: 368, w: 254, h: 58,  color: C.iam,     title: "Read-only secrets",
+      lines: ["scanner can look, never touch"] },
+    { id: "ddb3",     x: 948,  y: 200, w: 306, h: 78,  color: C.ddb,     title: "Reclaim audit table",
+      lines: ["ohmgym-license-reclaim-logs", "status: ticketed → reclaimed"], badge: "TTL 90d" },
+    { id: "broker",   x: 948,  y: 344, w: 204, h: 94,  color: C.iam,     title: "Reclaim Broker",
+      lines: ["the only door that revokes", "validates ticket + findings"], badge: "ONLY WRITE PATH" },
+    { id: "writesec", x: 1180, y: 364, w: 182, h: 58,  color: C.iam,     title: "Write secrets",
+      lines: ["scanner can't read these"] },
+
+    { id: "github",   x: 236,  y: 526, w: 236, h: 72,  color: C.gh,      title: "GitHub",
+      lines: ["org ohmgym-sandbox", "Erin: paid org seat"], badge: "SEAT" },
+    { id: "linear",   x: 516,  y: 526, w: 236, h: 72,  color: C.lin,     title: "Linear",
+      lines: ["workspace it-systems-sandbox", "Erin: not a member"] },
+    { id: "jira",     x: 796,  y: 526, w: 236, h: 72,  color: C.jirab,   title: "Jira",
+      lines: ["ohmgym-sandbox.atlassian.net", "Erin: product access"], badge: "SEAT" },
+    { id: "figma",    x: 1076, y: 526, w: 236, h: 72,  color: C.neutral, ghost: true, title: "Figma — parked",
+      lines: ["no members API on this plan", "enabled: false in catalog"] },
+
+    { id: "slack3",   x: 46,   y: 676, w: 230, h: 96,  color: C.slack,   title: "Slack #leaver-it-ops",
+      lines: ["same-day visibility", "not the work queue"] },
+    { id: "jsm",      x: 320,  y: 676, w: 310, h: 96,  color: C.cyan,    title: "JSM ticket SUP-3",
+      lines: ["License Reclamation request", "leaver · apps: github, jira · run id"], badge: "WORK QUEUE" },
+    { id: "copilot",  x: 740,  y: 676, w: 300, h: 96,  color: C.claude,  title: "Cursor / Claude copilot",
+      lines: ["reads the ticket via Atlassian MCP", "holds zero revoke credentials"], badge: "AI SKILL" },
+    { id: "agent",    x: 1090, y: 676, w: 250, h: 96,  color: C.person,  title: "IT-Ops agent",
+      lines: ["owns the reclaim queue", "says yes before any revoke"], badge: "HUMAN" }
   ],
-  edges:[
-    {id:"r_off_okta", from:"offboard", fa:{side:"top",f:0.5},    to:"okta3",   ta:{side:"bottom",f:0.5}, color:C.okta},
-    {id:"r_off_evt",  from:"offboard", fa:{side:"right"},        to:"event",   ta:{side:"left"},         color:C.eb},
-    {id:"r_evt_scan", from:"event",    fa:{side:"right"},        to:"scanner", ta:{side:"left"},         color:C.eb},
-    {id:"r_evt_dlq",  from:"event",    fa:{side:"bottom",f:0.5}, to:"dlq",     ta:{side:"top",f:0.5},    color:C.neutral, dashed:true},
-    {id:"r_scan_read",from:"scanner",  fa:{side:"bottom",f:0.5}, to:"readsec", ta:{side:"top",f:0.5},    color:C.iam},
-    {id:"r_scan_gh",  from:"scanner",  fa:{side:"bottom",f:0.15},to:"github",  ta:{side:"top",f:0.35},   color:C.gh},
-    {id:"r_scan_li",  from:"scanner",  to:"linear", color:C.lin,
-      d:"M 710 270 C 710 320, 620 340, 620 430 C 620 490, 630 500, 635 528"},
-    {id:"r_scan_ji",  from:"scanner",  to:"jira",   color:C.jirab,
-      d:"M 860 270 C 860 310, 905 330, 905 420 C 905 480, 912 500, 915 528"},
-    {id:"r_scan_ddb", from:"scanner",  fa:{side:"right"},        to:"ddb3",    ta:{side:"left"},         color:C.ddb},
-    {id:"r_scan_jsm", from:"scanner",  to:"jsm",    color:C.cyan,
-      d:"M 700 270 C 700 370, 495 390, 495 520 C 495 610, 495 630, 475 672"},
-    {id:"r_scan_slk", from:"scanner",  to:"slack3", color:C.slack,
-      d:"M 660 270 C 660 380, 120 380, 120 520 C 120 610, 160 620, 160 672"},
-    {id:"r_jsm_agent",from:"jsm",      to:"agent",  color:C.person,
-      d:"M 537 772 C 537 802, 1215 802, 1215 772"},
-    {id:"r_agent_cop",from:"agent",    fa:{side:"left"},         to:"copilot", ta:{side:"right"},        color:C.person},
-    {id:"r_cop_jsm",  from:"copilot",  fa:{side:"left"},         to:"jsm",     ta:{side:"right"},        color:C.claude},
-    {id:"r_cop_brk",  from:"copilot",  to:"broker", color:C.claude,
-      d:"M 890 672 C 890 636, 1055 626, 1055 556 C 1055 496, 1052 466, 1050 432"},
-    {id:"r_cop_saas", from:"copilot",  to:"jira",   color:C.red, dashed:true,
-      d:"M 800 672 C 800 644, 938 636, 938 598"},
-    {id:"r_brk_write",from:"broker",   fa:{side:"right",f:0.5},  to:"writesec",ta:{side:"left"},         color:C.iam},
-    {id:"r_brk_gh",   from:"broker",   fa:{side:"bottom",f:0.1}, to:"github",  ta:{side:"top",f:0.7},    color:C.gh},
-    {id:"r_brk_ji",   from:"broker",   fa:{side:"bottom",f:0.35},to:"jira",    ta:{side:"top",f:0.7},    color:C.jirab},
-    {id:"r_brk_ddb",  from:"broker",   fa:{side:"top",f:0.5},    to:"ddb3",    ta:{side:"bottom",f:0.5}, color:C.ddb}
+  edges: [
+    { id: "r_off_okta",  from: "offboard", fa: { side: "top", f: 0.5 },     to: "okta3",    ta: { side: "bottom", f: 0.5 },  color: C.okta },
+    { id: "r_off_evt",   from: "offboard", fa: { side: "right" },           to: "event",    ta: { side: "left" },            color: C.eb },
+    { id: "r_evt_scan",  from: "event",    fa: { side: "right" },           to: "scanner",  ta: { side: "left" },            color: C.eb },
+    { id: "r_evt_dlq",   from: "event",    fa: { side: "bottom", f: 0.5 },  to: "dlq",      ta: { side: "top", f: 0.5 },     color: C.neutral, dashed: true },
+    { id: "r_scan_read", from: "scanner",  fa: { side: "bottom", f: 0.5 },  to: "readsec",  ta: { side: "top", f: 0.5 },     color: C.iam },
+    { id: "r_scan_gh",   from: "scanner",  fa: { side: "bottom", f: 0.16 }, to: "github",   ta: { side: "top", f: 0.35 },    color: C.gh },
+    { id: "r_scan_li",   from: "scanner",  to: "linear", color: C.lin,
+      d: "M 708 278 C 708 328, 616 348, 616 426 C 616 488, 626 500, 634 526" },
+    { id: "r_scan_ji",   from: "scanner",  to: "jira", color: C.jirab,
+      d: "M 862 278 C 862 320, 906 340, 906 422 C 906 480, 912 498, 914 526" },
+    { id: "r_scan_ddb",  from: "scanner",  fa: { side: "right" },           to: "ddb3",     ta: { side: "left" },            color: C.ddb },
+    { id: "r_scan_jsm",  from: "scanner",  to: "jsm", color: C.cyan,
+      d: "M 694 278 C 694 378, 492 398, 492 522 C 492 612, 492 634, 475 676" },
+    { id: "r_scan_slk",  from: "scanner",  to: "slack3", color: C.slack,
+      d: "M 656 278 C 656 386, 122 386, 122 520 C 122 612, 160 626, 160 676" },
+    { id: "r_jsm_agent", from: "jsm",      to: "agent", color: C.person,
+      d: "M 538 772 C 538 806, 1215 806, 1215 772" },
+    { id: "r_agent_cop", from: "agent",    fa: { side: "left" },            to: "copilot",  ta: { side: "right" },           color: C.person },
+    { id: "r_cop_jsm",   from: "copilot",  fa: { side: "left" },            to: "jsm",      ta: { side: "right" },           color: C.claude },
+    { id: "r_cop_brk",   from: "copilot",  to: "broker", color: C.claude,
+      d: "M 890 676 C 890 638, 1054 628, 1054 560 C 1054 498, 1052 468, 1050 438" },
+    { id: "r_cop_saas",  from: "copilot",  to: "jira", color: C.red, dashed: true,
+      d: "M 800 676 C 800 644, 938 634, 938 598" },
+    { id: "r_brk_write", from: "broker",   fa: { side: "right", f: 0.5 },   to: "writesec", ta: { side: "left" },            color: C.iam },
+    { id: "r_brk_gh",    from: "broker",   fa: { side: "bottom", f: 0.1 },  to: "github",   ta: { side: "top", f: 0.7 },     color: C.gh },
+    { id: "r_brk_ji",    from: "broker",   fa: { side: "bottom", f: 0.35 }, to: "jira",     ta: { side: "top", f: 0.7 },     color: C.jirab },
+    { id: "r_brk_ddb",   from: "broker",   fa: { side: "top", f: 0.5 },     to: "ddb3",     ta: { side: "bottom", f: 0.5 },  color: C.ddb }
   ],
-  steps:[
-    {act:"OVERVIEW · THE PROBLEM", actColor:C.amber,
-     title:"When someone leaves, some paid seats never leave with them",
-     caption:"Okta + SCIM shut off Slack and Google the moment a leaver is deactivated — but GitHub, Linear, and Jira aren't SCIM-connected, so their paid seats keep billing until someone remembers to click. This workflow closes that gap in three moves: automatic discovery, a service-desk ticket, and a human-approved reclaim. Nothing is ever revoked without a person saying yes."},
-    {act:"ACT 1 · FIND THE WASTE", actColor:C.eb,
-     title:"5:00 PM — Erin Patel's last day, offboarding runs on rails",
-     caption:"The existing offboarding automation deactivates Erin in Okta — sessions revoked, account off. Then it announces the fact as an event: \"a leaver just finished.\" That single event is what powers everything downstream; no human has to remember to start a license check.",
-     chip:"leaver.completed { email: chris+access-review-01@ohmgym.com · githubUsername: erin-patel · run_id: 2026-08-14 }",
-     focus:["offboard","okta3","event"],
-     packets:[{edge:"r_off_okta"},{edge:"r_off_okta", rev:true, color:C.green},{edge:"r_off_evt"}]},
-    {act:"ACT 1 · FIND THE WASTE", actColor:C.eb,
-     title:"The License Scanner wakes up — read-only by design",
-     caption:"The event triggers the scanner within seconds. If delivery ever fails it retries twice and lands in a holding queue, so a leaver is never silently skipped. The scanner signs in to each app with read-only credentials: it can look at membership lists, but it is physically unable to change anything.",
-     focus:["event","scanner","dlq","readsec"], edges:["r_evt_dlq"],
-     packets:[{edge:"r_evt_scan"},{edge:"r_scan_read"},{edge:"r_scan_read", rev:true, color:C.green}]},
-    {act:"ACT 1 · FIND THE WASTE", actColor:C.eb,
-     title:"Three apps checked independently — unknown never looks like clean",
-     caption:"GitHub confirms Erin still holds a paid org seat. Linear says she was never a member. Jira still shows her product access. Each app is checked on its own, so one vendor having a bad day doesn't hide findings in the others — and a failed check is reported as \"unknown\", never mistaken for \"no seat\".",
-     chip:"GET /orgs/ohmgym-sandbox/members/erin-patel → 204 (seat) · Linear: not a member · Jira: access found",
-     focus:["scanner","github","linear","jira"],
-     packets:[{edge:"r_scan_gh"},{edge:"r_scan_gh", rev:true, color:C.green},{edge:"r_scan_li"},{edge:"r_scan_li", rev:true, color:C.green},{edge:"r_scan_ji"},{edge:"r_scan_ji", rev:true, color:C.green}]},
-    {act:"ACT 1 · FIND THE WASTE", actColor:C.ddb,
-     title:"Every result is written down before anything else happens",
-     caption:"The findings land in an audit table — which apps still had seats, which were clean, which couldn't be checked. Rows purge themselves after 90 days, so retention is enforced by the table, not by policy documents. GRC can later answer \"what did we find and what did we do about it\" without asking IT-Ops for screenshots.",
-     focus:["scanner","ddb3"],
-     packets:[{edge:"r_scan_ddb"},{edge:"r_scan_ddb"}]},
-    {act:"ACT 1 · FIND THE WASTE", actColor:C.cyan,
-     title:"Seats remain → a ticket opens in the service desk",
-     caption:"Because Erin still holds GitHub and Jira seats, a License Reclamation ticket opens automatically in JSM with everything an agent needs: who left, which apps need action, and the run it came from. The IT-Ops Slack channel gets a same-day summary. A clean scan creates no ticket — no busywork — and email paging is reserved for genuine system failures.",
-     chip:"SUP-3 · Leaver: chris+access-review-01@ohmgym.com · Apps requiring action: github, jira",
-     focus:["scanner","jsm","slack3"],
-     packets:[{edge:"r_scan_jsm"},{edge:"r_scan_slk"}]},
-    {act:"ACT 2 · HUMAN-APPROVED CLEANUP", actColor:C.person,
-     title:"An IT-Ops agent picks up the ticket and asks the copilot",
-     caption:"A person now enters the loop. The agent opens SUP-3 from the queue and asks the AI copilot in plain English to handle it. The copilot is a scripted skill with guardrails — not a free agent with admin keys.",
-     chip:"\"Pull SUP-3. Reclaim GitHub and Jira for the leaver via the license broker — dry-run first.\"",
-     focus:["jsm","agent","copilot"],
-     packets:[{edge:"r_jsm_agent"},{edge:"r_agent_cop"}]},
-    {act:"ACT 2 · HUMAN-APPROVED CLEANUP", actColor:C.claude,
-     title:"The copilot reads the ticket itself — it never takes the prompt's word",
-     caption:"Through the Atlassian integration the copilot loads SUP-3 and works only from what the ticket says: the leaver, the apps, the run ID. If the prompt names a different person, or the ticket carries a legal-hold note, the copilot refuses. The ticket — not the chat — is the source of truth.",
-     focus:["copilot","jsm"],
-     packets:[{edge:"r_cop_jsm"},{edge:"r_cop_jsm", rev:true, color:C.green}]},
-    {act:"ACT 2 · HUMAN-APPROVED CLEANUP", actColor:C.claude,
-     title:"Dry run first — the human sees the exact plan before anything happens",
-     caption:"The copilot asks the Reclaim Broker for a dry run. The broker answers with precisely what would happen — remove Erin's GitHub org seat, remove her Jira product access — and the copilot stops and asks the agent to confirm. The destructive step always has a person in front of it.",
-     chip:"POST /v1/licenses/reclaim { \"issue_key\": \"SUP-3\", \"apps\": [\"github\",\"jira\"], \"dry_run\": true }",
-     focus:["agent","copilot","broker"],
-     packets:[{edge:"r_cop_brk"},{edge:"r_cop_brk", rev:true, color:C.green},{edge:"r_agent_cop", color:C.green}]},
-    {act:"ACT 2 · HUMAN-APPROVED CLEANUP", actColor:C.iam,
-     title:"On \"yes\" — the broker re-checks everything itself, then unlocks its own keys",
-     caption:"The broker doesn't trust its caller either. It re-validates: is each app on the approved catalog? Do the scan findings really show an active seat? Was this already reclaimed? Only then does it fetch its write credentials — credentials that exist nowhere else in this architecture: not in the copilot, not in the scanner.",
-     chip:"dry_run: false · requested_by: chris@ohmgym.com",
-     focus:["copilot","broker","writesec"],
-     packets:[{edge:"r_cop_brk"},{edge:"r_brk_write"},{edge:"r_brk_write", rev:true, color:C.green}]},
-    {act:"ACT 2 · HUMAN-APPROVED CLEANUP", actColor:C.green,
-     title:"Two paid seats stop billing today — not at the next manual audit",
-     caption:"The broker removes Erin's GitHub org membership and her Jira product access, each app independently so one failure never blocks the other. This is the exact run that happened live on 15 Aug: both seats confirmed gone afterwards.",
-     chip:"DELETE /orgs/ohmgym-sandbox/memberships/erin-patel → 204 · Jira group removal → 200",
-     focus:["broker","github","jira"],
-     packets:[{edge:"r_brk_gh"},{edge:"r_brk_gh", rev:true, color:C.green},{edge:"r_brk_ji"},{edge:"r_brk_ji", rev:true, color:C.green}]},
-    {act:"ACT 2 · HUMAN-APPROVED CLEANUP", actColor:C.green,
-     title:"Close-out is automatic — a three-way audit trail",
-     caption:"The audit table flips to \"reclaimed\", the ticket gets a per-app results comment, and the copilot moves SUP-3 to Done. Ticket, database, and logs all share one correlation ID — so six months from now, one lookup shows who asked, who approved, what was removed, and when.",
-     chip:"correlation_id JIRA-SUP-3 · row status: reclaimed · SUP-3 → Done",
-     focus:["broker","ddb3","copilot","jsm"],
-     packets:[{edge:"r_brk_ddb", color:C.green},{edge:"r_cop_jsm", color:C.green}]},
-    {act:"GUARDRAILS", actColor:C.red,
-     title:"What if the AI tried to go around the broker? It can't.",
-     caption:"There are no GitHub, Linear, or Jira admin tokens anywhere in the copilot's environment — only the broker's address and a shared secret. A direct call to a SaaS admin API isn't denied by policy; it's impossible by construction. And every broker request logs who asked.",
-     chip:"copilot env: BROKER_FUNCTION_URL + webhook secret — no SaaS write tokens, ever",
-     focus:["copilot","jira","broker"],
-     packets:[{edge:"r_cop_saas", blocked:true, color:C.red, denyLabel:"no write tokens exist here"}]},
-    {act:"GUARDRAILS", actColor:C.red,
-     title:"And the broker refuses bad requests — even from a confirmed human",
-     caption:"An app that isn't on the approved catalog is rejected before any call leaves the building. A seat whose scan came back uncertain is never revoked on a guess — like Marcus Lee, whose GitHub identity couldn't be resolved: his ticket waits for a human, no auto-revoke. Careful by default, auditable always.",
-     chip:"{ \"apps\": [\"salesforce\"] } → HTTP 400 — rejected before any SaaS call",
-     focus:["copilot","broker"],
-     packets:[{edge:"r_cop_brk", blocked:true, color:C.red, denyLabel:"HTTP 400 — not on allowlist"}]}
+  steps: [
+    { act: "OVERVIEW · THE PROBLEM", actColor: C.amber,
+      title: "When someone leaves, some paid seats never leave with them",
+      caption: "Okta + SCIM shut off Slack and Google the moment a leaver is deactivated — but GitHub, Linear, and Jira aren't SCIM-connected, so paid seats keep billing until someone remembers to click. This workflow closes that gap in three moves: automatic discovery, a service-desk ticket, and a human-approved reclaim." },
+    { act: "ACT 1 · FIND THE WASTE", actColor: C.eb,
+      title: "5:00 PM — Erin Patel's last day, offboarding runs on rails",
+      caption: "The offboarding Lambda deactivates Erin in Okta — sessions revoked, account off. Then it emits an EventBridge event: \"a leaver just finished.\" That single event powers everything downstream; no human has to remember to run a license check.",
+      chip: "leaver.completed { email: erin.patel@ohmgym.com · githubUsername: erin-patel · run_id: 2026-08-14 }",
+      focus: ["offboard", "okta3", "event"],
+      packets: [{ edge: "r_off_okta" }, { edge: "r_off_okta", rev: true, color: C.green }, { edge: "r_off_evt" }] },
+    { act: "ACT 1 · FIND THE WASTE", actColor: C.eb,
+      title: "The License Scanner wakes up — read-only by design",
+      caption: "The event triggers the scanner within seconds. If delivery fails it retries twice and lands in an SQS DLQ so no leaver is silently skipped. The scanner signs in with read-only credentials: it can inspect seats, but is physically unable to mutate them.",
+      focus: ["event", "scanner", "dlq", "readsec"], edges: ["r_evt_dlq"],
+      packets: [{ edge: "r_evt_scan" }, { edge: "r_scan_read" }, { edge: "r_scan_read", rev: true, color: C.green }] },
+    { act: "ACT 1 · FIND THE WASTE", actColor: C.eb,
+      title: "Three apps checked independently — unknown never looks like clean",
+      caption: "GitHub confirms Erin still holds a paid org seat. Linear says she was never a member. Jira still shows product access. Each app runs independently so one outage never hides findings in the others — and errors are recorded as \"error\", never mistaken for \"no seat\".",
+      chip: "GET /orgs/ohmgym-sandbox/members/erin-patel → 204 (seat) · Linear: not a member · Jira: access found",
+      focus: ["scanner", "github", "linear", "jira"],
+      packets: [{ edge: "r_scan_gh" }, { edge: "r_scan_gh", rev: true, color: C.green }, { edge: "r_scan_li" }, { edge: "r_scan_li", rev: true, color: C.green }, { edge: "r_scan_ji" }, { edge: "r_scan_ji", rev: true, color: C.green }] },
+    { act: "ACT 1 · FIND THE WASTE", actColor: C.ddb,
+      title: "Every result is recorded before anything else happens",
+      caption: "Findings land in ohmgym-license-reclaim-logs — which apps had active seats, which were clean, and which errored. Rows auto-purge after 90 days via DynamoDB TTL so GRC can always audit what was detected and resolved.",
+      focus: ["scanner", "ddb3"],
+      packets: [{ edge: "r_scan_ddb" }, { edge: "r_scan_ddb" }] },
+    { act: "ACT 1 · FIND THE WASTE", actColor: C.cyan,
+      title: "Seats remain → a ticket opens in the service desk",
+      caption: "Because Erin still holds GitHub and Jira seats, a License Reclamation ticket opens automatically in JSM with the leaver, affected apps, and run ID. Slack #leaver-it-ops gets a same-day summary. Clean scans open zero tickets — no busywork.",
+      chip: "SUP-3 · Leaver: erin.patel@ohmgym.com · Apps requiring action: github, jira",
+      focus: ["scanner", "jsm", "slack3"],
+      packets: [{ edge: "r_scan_jsm" }, { edge: "r_scan_slk" }] },
+    { act: "ACT 2 · HUMAN-APPROVED CLEANUP", actColor: C.person,
+      title: "An IT-Ops agent picks up the ticket and asks the copilot",
+      caption: "A person enters the loop. The agent opens SUP-3 from the queue and asks the AI copilot in plain English to handle it. The copilot is a guarded skill — not an autonomous agent with admin keys.",
+      chip: '"Pull SUP-3. Reclaim GitHub and Jira for the leaver via the license broker — dry-run first."',
+      focus: ["jsm", "agent", "copilot"],
+      packets: [{ edge: "r_jsm_agent" }, { edge: "r_agent_cop" }] },
+    { act: "ACT 2 · HUMAN-APPROVED CLEANUP", actColor: C.claude,
+      title: "The copilot reads the ticket itself — never trusting prompt input alone",
+      caption: "Through the Atlassian MCP integration, the copilot loads SUP-3 and operates strictly on ticket state: the leaver, apps, and run ID. If the prompt names a different person or a legal hold is noted, the copilot stops.",
+      focus: ["copilot", "jsm"],
+      packets: [{ edge: "r_cop_jsm" }, { edge: "r_cop_jsm", rev: true, color: C.green }] },
+    { act: "ACT 2 · HUMAN-APPROVED CLEANUP", actColor: C.claude,
+      title: "Dry run first — human reviews the exact plan before mutation",
+      caption: "The copilot asks the Reclaim Broker for a dry run. The broker returns precisely what would change — removing Erin's GitHub org seat and Jira product access — and pauses for explicit confirmation.",
+      chip: 'POST /v1/licenses/reclaim { "issue_key": "SUP-3", "apps": ["github","jira"], "dry_run": true }',
+      focus: ["agent", "copilot", "broker"],
+      packets: [{ edge: "r_cop_brk" }, { edge: "r_cop_brk", rev: true, color: C.green }, { edge: "r_agent_cop", color: C.green }] },
+    { act: "ACT 2 · HUMAN-APPROVED CLEANUP", actColor: C.iam,
+      title: 'On "yes" — the broker re-validates, then unlocks write keys',
+      caption: "The broker doesn't trust its caller either. It re-checks the catalog allowlist, confirms each finding is actually active, and ensures it wasn't already reclaimed. Only then does it read write secrets that exist nowhere else in this architecture.",
+      chip: "dry_run: false · requested_by: it-ops@ohmgym.com",
+      focus: ["copilot", "broker", "writesec"],
+      packets: [{ edge: "r_cop_brk" }, { edge: "r_brk_write" }, { edge: "r_brk_write", rev: true, color: C.green }] },
+    { act: "ACT 2 · HUMAN-APPROVED CLEANUP", actColor: C.green,
+      title: "Two paid seats stop billing today",
+      caption: "The broker removes Erin's GitHub org membership and Jira product access independently so a failure in one vendor never blocks the other. Both removals are verified against vendor API responses.",
+      chip: "DELETE /orgs/ohmgym-sandbox/memberships/erin-patel → 204 · Jira group removal → 200",
+      focus: ["broker", "github", "jira"],
+      packets: [{ edge: "r_brk_gh" }, { edge: "r_brk_gh", rev: true, color: C.green }, { edge: "r_brk_ji" }, { edge: "r_brk_ji", rev: true, color: C.green }] },
+    { act: "ACT 2 · HUMAN-APPROVED CLEANUP", actColor: C.green,
+      title: "Close-out is automatic — a three-way audit trail",
+      caption: "The DynamoDB row flips to \"reclaimed\", the JSM ticket receives a per-app results comment, and SUP-3 transitions to Done. Ticket, table, and logs share one correlation ID.",
+      chip: "correlation_id JIRA-SUP-3 · row status: reclaimed · SUP-3 → Done",
+      focus: ["broker", "ddb3", "copilot", "jsm"],
+      packets: [{ edge: "r_brk_ddb", color: C.green }, { edge: "r_cop_jsm", color: C.green }] },
+    { act: "GUARDRAILS", actColor: C.red,
+      title: "What if the AI tried to bypass the broker? Impossible.",
+      caption: "There are zero GitHub, Linear, or Jira admin tokens anywhere in the copilot environment — only the broker URL and webhook secret. A direct SaaS admin call isn't blocked by prompt policy; it's impossible by construction.",
+      chip: "copilot env: BROKER_FUNCTION_URL + webhook secret — no SaaS write tokens",
+      focus: ["copilot", "jira", "broker"],
+      packets: [{ edge: "r_cop_saas", blocked: true, color: C.red, denyLabel: "no write tokens exist" }] },
+    { act: "GUARDRAILS", actColor: C.red,
+      title: "And the broker rejects invalid requests even after confirmation",
+      caption: "An unapproved app is rejected with HTTP 400 before any outbound call happens. Uncertain scans are never reclaimed on a guess — they stay queued for manual review.",
+      chip: '{ "apps": ["salesforce"] } → HTTP 400 — rejected before any SaaS call',
+      focus: ["copilot", "broker"],
+      packets: [{ edge: "r_cop_brk", blocked: true, color: C.red, denyLabel: "HTTP 400 — not on allowlist" }] }
   ]
 };
 
 /* ================================================================
-   boot + tab switching + keyboard
+   Boot, Tab Switching, Camera Presets, ResizeObserver, Shortcuts
    ================================================================ */
-const scenes = { t1: buildScene(T1), t2: buildScene(T2), t3: buildScene(T3) };
+const scenes = {
+  t1: buildScene(T1),
+  t2: buildScene(T2),
+  t3: buildScene(T3)
+};
 let activeTab = "t1";
 
+function switchTab(target) {
+  if (!scenes[target] || target === activeTab) return;
+  stopPlay(scenes[activeTab]);
+  setStep(scenes[activeTab], 0);
+  scenes[activeTab].token++;
+  document.getElementById("panel-" + activeTab).classList.add("hidden");
+  document.querySelector(`.tab[data-tab="${activeTab}"]`).classList.remove("active");
+  activeTab = target;
+  document.getElementById("panel-" + activeTab).classList.remove("hidden");
+  document.querySelector(`.tab[data-tab="${activeTab}"]`).classList.add("active");
+  applyCameraTo(scenes[activeTab]);
+  setStep(scenes[activeTab], 0);
+}
+
 document.querySelectorAll(".tab").forEach(btn => {
-  btn.addEventListener("click", () => {
-    const target = btn.dataset.tab;
-    if (target === activeTab) return;
-    // reset + pause the tab being hidden
-    stopPlay(scenes[activeTab]);
-    setStep(scenes[activeTab], 0);
-    scenes[activeTab].token++;        // kill its packet loops while hidden
-    document.getElementById("panel-" + activeTab).classList.add("hidden");
-    document.querySelector(`.tab[data-tab="${activeTab}"]`).classList.remove("active");
-    activeTab = target;
-    document.getElementById("panel-" + activeTab).classList.remove("hidden");
-    btn.classList.add("active");
-    setStep(scenes[activeTab], 0);    // (re)start packets now that it's visible
-  });
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 });
 
-// deep-linking: ?tab=t2&step=7 (or #t3) jumps straight to a view
+document.querySelectorAll(".preset-btn").forEach(btn => {
+  btn.addEventListener("click", () => setPreset(btn.dataset.preset));
+});
+
+// ResizeObserver keeps the 1400×820 3D stage crisp and fully inside the panel
+const ro = new ResizeObserver(() => applyCameraTo(scenes[activeTab]));
+document.querySelectorAll(".panel").forEach(p => ro.observe(p));
+Object.values(scenes).forEach(applyCameraTo);
+
+// Deep-linking: ?tab=t2&step=7 or #t3
 const qp = new URLSearchParams(location.search);
 const wantTab = qp.get("tab") || location.hash.slice(1);
-if (scenes[wantTab] && wantTab !== activeTab)
-  document.querySelector(`.tab[data-tab="${wantTab}"]`).click();
+if (scenes[wantTab] && wantTab !== activeTab) {
+  switchTab(wantTab);
+}
 const qstep = parseInt(qp.get("step"), 10);
-if (!isNaN(qstep)) setStep(scenes[activeTab], qstep - 1);
+if (!Number.isNaN(qstep)) {
+  setStep(scenes[activeTab], qstep - 1);
+}
 
+// Keyboard shortcuts
 document.addEventListener("keydown", e => {
-  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+  if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "BUTTON") return;
   const s = scenes[activeTab];
-  if (e.key === "ArrowRight"){ stopPlay(s); setStep(s, s.idx + 1); }
-  else if (e.key === "ArrowLeft"){ stopPlay(s); setStep(s, s.idx - 1); }
-  else if (e.key === " "){ e.preventDefault(); s.playing ? stopPlay(s) : startPlay(s); }
+  if (e.key === "ArrowRight") { stopPlay(s); setStep(s, s.idx + 1); }
+  else if (e.key === "ArrowLeft") { stopPlay(s); setStep(s, s.idx - 1); }
+  else if (e.key === " ") { e.preventDefault(); s.playing ? stopPlay(s) : startPlay(s); }
+  else if (e.key === "r" || e.key === "R") { setPreset("reset"); }
+  else if (e.key === "1") { switchTab("t1"); }
+  else if (e.key === "2") { switchTab("t2"); }
+  else if (e.key === "3") { switchTab("t3"); }
 });
 </script>
 </body>

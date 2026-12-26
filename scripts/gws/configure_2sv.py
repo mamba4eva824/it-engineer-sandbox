@@ -22,7 +22,6 @@ Usage:
 """
 
 import argparse
-import json
 import os
 import sys
 from pathlib import Path
@@ -90,26 +89,6 @@ def get_ou_ids(directory_service):
     return ou_map
 
 
-def list_existing_policies(credentials, customer_id, setting_type):
-    """List existing policies for a given setting type using REST API."""
-    import requests
-
-    url = "https://cloudidentity.googleapis.com/v1beta1/policies"
-    headers = {"Authorization": f"Bearer {credentials.token}"}
-    params = {
-        "pageSize": 100,
-        "filter": f'customer == "customers/{customer_id}" && setting.type == "{setting_type}"',
-    }
-    resp = requests.get(url, headers=headers, params=params)
-    if resp.status_code == 200:
-        return resp.json().get("policies", [])
-    elif resp.status_code == 404:
-        return []
-    else:
-        print(f"  Warning: list policies returned {resp.status_code}: {resp.text[:200]}")
-        return []
-
-
 def create_or_update_policy(credentials, customer_id, ou_id, setting_type, setting_value, dry_run=False):
     """Create a policy for a specific OU using the v1beta1 REST API."""
     import requests
@@ -139,7 +118,7 @@ def create_or_update_policy(credentials, customer_id, ou_id, setting_type, setti
         "Authorization": f"Bearer {credentials.token}",
         "Content-Type": "application/json",
     }
-    resp = requests.post(url, headers=headers, json=policy_body)
+    resp = requests.post(url, headers=headers, json=policy_body, timeout=30)
 
     if resp.status_code in (200, 201):
         return True
@@ -158,6 +137,10 @@ def main():
     parser.add_argument("--admin-email", default=os.getenv("GWS_ADMIN_EMAIL"), help="Admin email to impersonate (default: GWS_ADMIN_EMAIL from .env)")
     parser.add_argument("--dry-run", action="store_true", help="Preview without creating")
     args = parser.parse_args()
+
+    if not args.admin_email:
+        print("ERROR: --admin-email or GWS_ADMIN_EMAIL required")
+        sys.exit(1)
 
     print("Per-OU 2-Step Verification Configuration")
     print(f"Admin: {args.admin_email}")
@@ -178,6 +161,7 @@ def main():
         "https://cloudidentity.googleapis.com/v1beta1/policies",
         headers={"Authorization": f"Bearer {ci_credentials.token}"},
         params={"pageSize": 1},
+        timeout=30,
     )
     if resp.status_code == 200 and resp.json().get("policies"):
         # Extract customer ID from existing policy (format: "customers/{id}")
@@ -244,11 +228,11 @@ def main():
 
     # Summary
     print(f"\n{'=' * 50}")
-    print(f"2-STEP VERIFICATION CONFIGURATION COMPLETE")
+    print("2-STEP VERIFICATION CONFIGURATION COMPLETE")
     print(f"  Configured: {success}")
     print(f"  Failed:     {failed}")
     print(f"  Total:      {success + failed}")
-    print(f"\nPolicy summary:")
+    print("\nPolicy summary:")
     for ou_name, policy_level in sorted(TWO_SV_POLICIES.items()):
         icon = "🔒" if policy_level == "enforce" else "🔓"
         print(f"  {icon} {ou_name}: {policy_level.upper()}")

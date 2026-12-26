@@ -45,7 +45,7 @@ def main() -> int:
     parser.add_argument("--email", required=True, help="Will also be used as profile.login.")
     parser.add_argument("--department", default="Data")
     parser.add_argument("--role-title", default="Data Engineer")
-    parser.add_argument("--cost-center", default="DAT-100")
+    parser.add_argument("--cost-center", default="DATA-500")
     parser.add_argument("--manager-email", default="heather.gutierrez@ohmgym.com")
     parser.add_argument("--start-date", default=_today_pt(), help="ISO date YYYY-MM-DD; defaults to today PT.")
     parser.add_argument("--dry-run", action="store_true", help="Print the would-be payload, don't POST.")

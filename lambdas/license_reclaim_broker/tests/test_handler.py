@@ -31,7 +31,7 @@ def test_method_not_allowed(lambda_url_event):
     assert resp["statusCode"] == 405
 
 
-def test_unknown_app_rejected_400_no_calls(lambda_url_event, table):
+def test_unknown_app_rejected_400_no_calls(lambda_url_event):
     with requests_mock.Mocker() as rm:
         event = lambda_url_event(body={"issue_key": "SUP-2", "apps": ["figjam"]})
         resp = handler.lambda_handler(event, None)
@@ -53,7 +53,7 @@ def test_missing_issue_key_returns_400(lambda_url_event):
     assert resp["statusCode"] == 400
 
 
-def test_no_findings_row_returns_404(lambda_url_event, table):
+def test_no_findings_row_returns_404(lambda_url_event):
     event = lambda_url_event(body={"issue_key": "SUP-999", "apps": ["github"]})
     resp = handler.lambda_handler(event, None)
     assert resp["statusCode"] == 404
@@ -182,3 +182,58 @@ def test_jira_tries_remove_product_access_then_deactivate_user(lambda_url_event,
     assert not any("manage/lifecycle/disable" in u for u in called_urls)
     delete = next(h for h in rm.request_history if h.method == "DELETE")
     assert delete.qs["groupid"] == ["f757c432-6ca9-41a9-b956-e4b9396a1cf9"]
+
+
+def test_non_dict_json_body_returns_400(lambda_url_event):
+    event = lambda_url_event()
+    event["body"] = '["not", "an", "object"]'
+    resp = handler.lambda_handler(event, None)
+    assert resp["statusCode"] == 400
+
+
+def test_duplicate_apps_are_deduplicated_and_revoked_once(lambda_url_event, table):
+    row = make_row(issue_key="SUP-2", apps=[{"app": "github", "status": "active"}])
+    table.put_item(Item=row)
+    with requests_mock.Mocker() as rm:
+        rm.delete(f"https://api.github.com/orgs/{TEST_ORG}/memberships/marcusreyes", status_code=204)
+        event = lambda_url_event(body={
+            "issue_key": "SUP-2",
+            "apps": ["GitHub", "github", "github "],
+            "dry_run": False,
+        })
+        resp = handler.lambda_handler(event, None)
+    body = json.loads(resp["body"])
+    assert len(body["results"]) == 1
+    delete_calls = [r for r in rm.request_history if r.method == "DELETE"]
+    assert len(delete_calls) == 1
+
+
+def test_scan_error_keeps_row_status_partial_after_active_reclaimed(lambda_url_event, table):
+    row = make_row(
+        issue_key="SUP-2",
+        apps=[
+            {"app": "github", "status": "active"},
+            {"app": "linear", "status": "error", "error_class": "retryable"},
+        ],
+    )
+    table.put_item(Item=row)
+    with requests_mock.Mocker() as rm:
+        rm.delete(f"https://api.github.com/orgs/{TEST_ORG}/memberships/marcusreyes", status_code=204)
+        event = lambda_url_event(body={"issue_key": "SUP-2", "apps": ["github"], "dry_run": False})
+        resp = handler.lambda_handler(event, None)
+    body = json.loads(resp["body"])
+    assert body["row_status"] == "partial"
+
+
+def test_jira_falls_back_to_deactivate_user_when_group_removal_errors(lambda_url_event, table):
+    row = make_row(issue_key="SUP-2", apps=[{"app": "jira", "status": "active"}])
+    table.put_item(Item=row)
+    with requests_mock.Mocker() as rm:
+        rm.get(f"{GATEWAY}/rest/api/3/user/search", json=[{"accountId": "acc-1", "emailAddress": row["login"]}])
+        rm.delete(f"{GATEWAY}/rest/api/3/group/user", status_code=403, text="Forbidden")
+        rm.post("https://api.atlassian.com/users/acc-1/manage/lifecycle/disable", status_code=200)
+        event = lambda_url_event(body={"issue_key": "SUP-2", "apps": ["jira"], "dry_run": False})
+        resp = handler.lambda_handler(event, None)
+    body = json.loads(resp["body"])
+    assert body["results"][0]["status"] == "reclaimed"
+    assert body["results"][0]["action_hint"] == "deactivate_user"

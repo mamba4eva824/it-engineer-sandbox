@@ -27,7 +27,7 @@ variable "tags" {
   type        = map(string)
   default = {
     Project   = "IT-Operations-Sandbox"
-    Component = "license-scanner"
+    Component = "license-reclaim"
     ManagedBy = "terraform"
     Owner     = "it-ops"
   }

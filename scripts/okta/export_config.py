@@ -110,10 +110,9 @@ def export_app_assignments(session, group_id_to_name: dict[str, str]) -> list[di
             continue
         app_id = app["id"]
         app_label = app.get("label", "")
-        groups_resp = session.get(api_url(f"/api/v1/apps/{app_id}/groups"), timeout=15)
-        groups_resp.raise_for_status()
+        groups = list(paginate(session, api_url(f"/api/v1/apps/{app_id}/groups"), params={"limit": 200}))
         group_names = sorted(
-            group_id_to_name.get(g["id"]) for g in groups_resp.json()
+            group_id_to_name.get(g["id"]) for g in groups
             if group_id_to_name.get(g["id"])  # only OKTA_GROUP-typed groups
         )
         if not group_names:

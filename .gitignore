@@ -1,6 +1,7 @@
 # Environment and secrets
 .env
 .env.*
+!.env.example
 *.pem
 *.key
 
@@ -13,13 +14,24 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
 
 # Terraform
 .terraform/
 *.tfstate
+*.tfstate.*
 *.tfstate.backup
+*.tfplan
 *.tfvars
 !*.tfvars.example
+crash.log
+override.tf
+override.tf.json
 
 # Lambda build artifacts (reproducible from build.sh)
 lambdas/*/build/
@@ -35,20 +47,15 @@ lambdas/*/build/
 .DS_Store
 Thumbs.db
 
-# Node (for Auth0 Actions development)
+# Node
 node_modules/
 
 # Logs
 *.log
 logs/
 
-# Docs (contains ACS URLs, resource ARNs, and other sensitive identifiers)
+# Private docs (contains local drafts and sensitive identifiers)
 docs/
 
-# Drafts
-docs/drafts/
-
 # User data files with passwords
-scripts/auth0/novatech_users.json
-scripts/auth0/novatech_users_summary.csv
 scripts/gws/gws_provision_subset.json

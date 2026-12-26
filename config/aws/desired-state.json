@@ -1,18 +1,18 @@
 {
   "schemaVersion": 1,
   "exportedAt": "2026-07-03T17:45:00+00:00",
-  "awsAccountId": "882248517627",
+  "awsAccountId": "123456789012",
   "primaryRegion": "us-west-1",
   "organization": {
-    "id": "o-4gxzql0lf2",
+    "id": "o-example0001",
     "featureSet": "ALL",
-    "managementAccountId": "882248517627",
-    "managementAccountEmail": "buffett.dev117@gmail.com",
+    "managementAccountId": "123456789012",
+    "managementAccountEmail": "ops@example.com",
     "verifiedAt": "2026-07-03"
   },
   "legacyAccount": {
-    "awsAccountId": "430118826061",
-    "organizationId": "o-37piwzwyzn",
+    "awsAccountId": "999999999999",
+    "organizationId": "o-legacy0001",
     "migrationCompletedAt": "2026-07-03",
     "notes": "Prior IT Ops sandbox management account. JML stacks destroyed after validation soak per public-docs/15-aws-account-migration-plan.md. Org/account closure is a separate operator decision."
   },
@@ -20,13 +20,13 @@
     "enabled": true,
     "verifiedAt": "2026-07-03",
     "homeRegion": "us-west-1",
-    "instanceArn": "arn:aws:sso:::instance/ssoins-8201e2932463b8a0",
-    "identityStoreId": "d-91670e0759",
-    "portalUrl": "https://d-91670e0759.awsapps.com/start",
+    "instanceArn": "arn:aws:sso:::instance/ssoins-0000000000000000",
+    "identityStoreId": "d-0000000000",
+    "portalUrl": "https://d-0000000000.awsapps.com/start",
     "issuerUrl": null,
     "identitySource": "IDENTITY_CENTER_DIRECTORY",
     "status": "ACTIVE",
-    "notes": "OhmGym lab account (882248517627). IAM Identity Center enabled in us-west-1. Permission sets managed in terraform/aws-identity-center/. Path C hybrid IAM role ohmgym-grc-jml-audit-read remains for CLI assume-role until Okta SAML (Phase 1)."
+    "notes": "Isolated OhmGym lab account. IAM Identity Center enabled in us-west-1. Permission sets managed in terraform/aws-identity-center/. Path C hybrid IAM role ohmgym-grc-jml-audit-read remains for CLI assume-role until Okta SAML."
   },
   "permissionSets": [
     {
@@ -49,8 +49,8 @@
     "accessPath": "identity-center",
     "oktaGroup": "access-jml-audit",
     "iamRoleName": "ohmgym-grc-jml-audit-read",
-    "iamRoleArn": "arn:aws:iam::882248517627:role/ohmgym-grc-jml-audit-read",
-    "assumePolicyArn": "arn:aws:iam::882248517627:policy/ohmgym-grc-jml-audit-assume",
+    "iamRoleArn": "arn:aws:iam::123456789012:role/ohmgym-grc-jml-audit-read",
+    "assumePolicyArn": "arn:aws:iam::123456789012:policy/ohmgym-grc-jml-audit-assume",
     "permissionSetName": "JMLAuditReadOnly",
     "dynamodbTables": [
       "ohmgym-onboarding-logs",
@@ -59,10 +59,10 @@
     ],
     "authorizedUsers": [
       {
-        "email": "weinreichchris@gmail.com",
+        "email": "bryan.wong@ohmgym.com",
         "displayName": "Bryan Wong",
         "role": "GRC Analyst",
-        "notes": "Login/email is personal Gmail (Claude Desktop Google OAuth); first/last name are independent of login in Okta.",
+        "notes": "Sanitized placeholder login; real identity configured via gitignored tfvars and .env.",
         "okta": true,
         "identityCenter": true
       }

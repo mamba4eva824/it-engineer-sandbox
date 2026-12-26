@@ -10,7 +10,7 @@ This doc is the orchestration layer that ties them together: a single CLI comman
 
 ## Purpose
 
-The roadmap (`okta_workato_zendesk_slack.md` Phase 2.1) calls for a Python entry point that, given an Okta user profile, provisions that user into all relevant downstream systems. The joiner workflow is that entry point. This doc proves it works:
+The JML design calls for a Python entry point that, given an Okta user profile, provisions that user into all relevant downstream systems. The joiner workflow is that entry point. This doc proves it works:
 
 - A fresh new hire (no prior Okta or Slack record) is created from a single command
 - An Okta activation email is generated and delivered to a routable inbox

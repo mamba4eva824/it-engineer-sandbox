@@ -1,33 +1,25 @@
-"""Shared Slack API client used by every script in scripts/slack/.
+"""Shared Slack API client used by scripts/slack/ and dashboard/collectors/."""
 
-Handles:
-  - Authentication via SLACK_USER_TOKEN (xoxp-) from the project .env
-  - Slack's "HTTP 200 with {ok: false}" error shape (unlike normal REST)
-  - Rate limiting via the Retry-After header
-  - Cursor pagination (response_metadata.next_cursor)
-  - Dual base URLs: Web API at slack.com/api/ and Audit Logs at api.slack.com/audit/v1/
-
-Mirrors the scripts/okta/_client.py shape: get_session() returns an authenticated
-requests.Session; api_url() composes URLs; paginate() yields items from cursor-paginated
-endpoints.
-"""
+from __future__ import annotations
 
 import os
-import sys
 import time
 from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
 
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+load_dotenv(REPO_ROOT / ".env")
 
-load_dotenv(Path(__file__).parent.parent.parent / ".env")
-
-SLACK_USER_TOKEN = os.getenv("SLACK_USER_TOKEN", "").strip().strip('"')
 SLACK_ENTERPRISE_ID = os.getenv("SLACK_ENTERPRISE_ID", "").strip().strip('"')
-
 WEB_API_BASE = "https://slack.com/api"
 AUDIT_API_BASE = "https://api.slack.com/audit/v1"
+_MAX_RETRY_AFTER_SECONDS = 15
+
+
+class SlackConfigError(RuntimeError):
+    """Raised when Slack credentials are missing or invalid token type."""
 
 
 class SlackAPIError(Exception):
@@ -40,23 +32,23 @@ class SlackAPIError(Exception):
         super().__init__(f"Slack API {method} failed: {error}")
 
 
-def _require(name: str, value: str) -> str:
-    if not value:
-        print(f"ERROR: {name} missing from .env")
-        sys.exit(1)
-    return value
+def get_user_token() -> str:
+    return os.getenv("SLACK_USER_TOKEN", "").strip().strip('"')
 
 
 def get_session() -> requests.Session:
     """Build an authenticated requests.Session for Slack API calls."""
-    _require("SLACK_USER_TOKEN", SLACK_USER_TOKEN)
-    if not SLACK_USER_TOKEN.startswith("xoxp-"):
-        print(f"ERROR: SLACK_USER_TOKEN must start with xoxp- (got {SLACK_USER_TOKEN[:5]}-)")
-        print("       Bot tokens (xoxb-) cannot call admin.* or auditlogs:read APIs.")
-        sys.exit(1)
+    token = get_user_token()
+    if not token:
+        raise SlackConfigError("SLACK_USER_TOKEN missing from .env")
+    if not token.startswith("xoxp-"):
+        raise SlackConfigError(
+            f"SLACK_USER_TOKEN must start with xoxp- (got {token[:5]}-); "
+            "bot tokens (xoxb-) cannot call admin.* or auditlogs:read APIs."
+        )
     session = requests.Session()
     session.headers.update({
-        "Authorization": f"Bearer {SLACK_USER_TOKEN}",
+        "Authorization": f"Bearer {token}",
         "Accept": "application/json",
     })
     return session
@@ -75,24 +67,20 @@ def call(
     audit: bool = False,
     max_retries: int = 3,
 ) -> dict:
-    """Execute a GET request against Slack's API with its quirks handled.
-
-    - HTTP 200 with {"ok": false, "error": "..."} raises SlackAPIError
-    - HTTP 429 with Retry-After header sleeps then retries (up to max_retries)
-    - Returns the parsed JSON body on success
-    """
+    """Execute a GET request against Slack's API with ok-envelope and capped 429 retry."""
     url = api_url(method_path, audit=audit)
     for attempt in range(max_retries + 1):
         resp = session.get(url, params=params, timeout=30)
         if resp.status_code == 429:
             if attempt >= max_retries:
                 resp.raise_for_status()
-            retry_after = int(resp.headers.get("Retry-After", "1"))
+            try:
+                retry_after = min(max(int(resp.headers.get("Retry-After", "1")), 1), _MAX_RETRY_AFTER_SECONDS)
+            except ValueError:
+                retry_after = 1
             time.sleep(retry_after)
             continue
         resp.raise_for_status()
-        # Audit API returns straight JSON on success; Web API uses the ok envelope.
-        # Audit API errors come through as HTTP 4xx/5xx (raise_for_status above).
         body = resp.json()
         if audit:
             return body
@@ -109,17 +97,11 @@ def paginate(
     audit: bool = False,
     items_key: str = "entries",
 ):
-    """Yield items from a cursor-paginated Slack endpoint.
-
-    Both Web API and Audit API use response_metadata.next_cursor. Pass items_key
-    matching the payload's collection field ("entries" for audit logs, "members"
-    for users.list, "channels" for conversations.list, etc.).
-    """
+    """Yield items from a cursor-paginated Slack endpoint."""
     next_params = dict(params or {})
     while True:
         body = call(session, method_path, params=next_params, audit=audit)
-        for item in body.get(items_key, []):
-            yield item
+        yield from body.get(items_key, [])
         cursor = body.get("response_metadata", {}).get("next_cursor", "")
         if not cursor:
             return

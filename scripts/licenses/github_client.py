@@ -24,13 +24,8 @@ def scan_github(*, org: str, token: str, login: str | None) -> dict[str, Any]:
         )
 
     url = f"https://api.github.com/orgs/{org}/members/{login.strip()}"
-    headers = {
-        "Accept": "application/vnd.github+json",
-        "Authorization": f"Bearer {token}",
-        "X-GitHub-Api-Version": "2022-11-28",
-    }
     try:
-        resp = request_with_retry("GET", url, headers=headers, timeout=10)
+        resp = request_with_retry("GET", url, headers=_github_headers(token), timeout=10)
     except (requests.Timeout, requests.ConnectionError) as exc:
         return finding(
             app="github",

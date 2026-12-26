@@ -1,44 +1,20 @@
-"""AWS Lambda handler for the ohmgym license reclaim broker (Phase 3).
+"""AWS Lambda handler for the ohmgym license reclaim broker.
 
-Wired to a Lambda Function URL (HTTPS, authorization_type=NONE — the caller
-authenticates with a shared secret in the Authorization header, same pattern
-as lambdas/okta_activation_handler). This is the **only** thing in the
-license-reclamation architecture allowed to hold SaaS write credentials
-(ADR-005) — Cursor/Claude calls this endpoint, never GitHub/Linear/Jira
-admin APIs directly.
+Invoked via Function URL (IAM auth=NONE; caller authenticates with a shared
+secret in the Authorization header — same pattern as okta_activation_handler).
+The broker is the ONLY component in the system with GitHub/Linear/Jira write
+secrets (ADR-005 / ADR-006). Cursor / CLI skills call it with dry_run=true
+first, wait for explicit human confirmation, then call dry_run=false.
 
-POST body:
-  {
-    "issue_key": "SUP-2",
-    "requested_by": "chris@ohmgym.com",
-    "apps": ["github", "linear"],
-    "dry_run": true
-  }
-
-Handler flow (mirrors the scanner's per-app continue-on-error style, ADR-010):
-  1. Validate the shared secret.
-  2. Parse + validate the body; reject unknown or disabled app keys up front
-     with HTTP 400 — no SaaS/DynamoDB calls at all for the whole request.
-  3. Query the DynamoDB GSI on jira_issue_key -> 404 if no finding row exists.
-  4. Per requested app: must be status="active" in the row's *scan* findings
-     (P3-R5 — never revoke an app whose scan status is "error" or
-     "identity_unresolved"). Already-`reclaimed` apps are skipped
-     idempotently.
-  5. dry_run (the default) returns the plan only — no write-secret fetch, no
-     SaaS call, no DynamoDB write.
-  6. Live: call the per-app write function independently (one app's failure
-     never blocks another); merge outcomes into the row's `reclaim` list and
-     roll the row's overall `status` up to `reclaimed` (all active apps
-     succeeded) or `partial`.
-  7. Best-effort Jira comment summarizing outcomes — failure is logged, never
-     raises (mirrors the scanner's Slack-is-best-effort contract).
-
-Write secrets (github-write, linear-write, jira-write) are fetched lazily,
-only inside a live (non-dry-run) reclaim, and only for the app being revoked
-right then — never at cold start, and never for a dry-run request.
+Write secrets are loaded LAZILY (only when dry_run=false and an app is
+actually eligible for revoke) — so a dry-run request never touches Secrets
+Manager for revoke tokens. Only the webhook shared secret is fetched at
+module load.
 """
 from __future__ import annotations
 
+import base64
+import hmac
 import json
 import os
 import sys
@@ -47,15 +23,16 @@ from pathlib import Path
 from typing import Any
 
 import boto3
+from boto3.dynamodb.conditions import Key
 
 _HERE = Path(__file__).resolve().parent
 _SCRIPTS_LICENSES = _HERE.parent.parent / "scripts" / "licenses"
 if _SCRIPTS_LICENSES.is_dir():
     sys.path.insert(0, str(_SCRIPTS_LICENSES))
 
-from github_client import remove_org_member  # noqa: E402
-from jira_client import add_comment, deactivate_user, remove_product_access  # noqa: E402
-from linear_client import DEFAULT_ORG_UUID, suspend_user  # noqa: E402
+from github_client import remove_org_member
+from jira_client import add_comment, deactivate_user, remove_product_access
+from linear_client import DEFAULT_ORG_UUID, suspend_user
 
 SECRETS_REGION = os.environ.get("SECRETS_REGION", "us-west-1")
 WEBHOOK_SECRET_NAME = os.environ["WEBHOOK_SECRET_NAME"]
@@ -68,12 +45,11 @@ JIRA_CLOUD_ID = os.environ.get("JIRA_CLOUD_ID", "")
 JIRA_EMAIL = os.environ.get("JIRA_EMAIL", "")
 LINEAR_ORG_UUID = os.environ.get("LINEAR_ORG_UUID", DEFAULT_ORG_UUID)
 DYNAMODB_TABLE_NAME = os.environ["DYNAMODB_TABLE_NAME"]
-DYNAMODB_ISSUE_KEY_INDEX = os.environ.get("DYNAMODB_ISSUE_KEY_INDEX", "jira_issue_key-index")
+JIRA_ISSUE_KEY_INDEX = os.environ.get("JIRA_ISSUE_KEY_INDEX", "jira_issue_key-index")
 
 _secrets_client = boto3.client("secretsmanager", region_name=SECRETS_REGION)
 _dynamodb = boto3.resource("dynamodb", region_name=SECRETS_REGION)
 _table = _dynamodb.Table(DYNAMODB_TABLE_NAME)
-
 _secret_cache: dict[str, str] = {}
 
 
@@ -83,8 +59,6 @@ def _fetch_secret(name: str) -> str:
     return _secret_cache[name]
 
 
-# Only the inbound webhook secret is fetched at cold start. Write secrets stay
-# lazy so a dry-run request never touches Secrets Manager for revoke tokens.
 _WEBHOOK_SECRET = _fetch_secret(WEBHOOK_SECRET_NAME)
 
 
@@ -95,7 +69,7 @@ def _load_apps_config() -> dict[str, Any]:
     ]
     for path in candidates:
         if path.is_file():
-            return json.loads(path.read_text())
+            return json.loads(path.read_text(encoding="utf-8"))
     raise FileNotFoundError("config/licenses/apps.json not found")
 
 
@@ -115,43 +89,62 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat()
 
 
+def _decode_event_body(event: dict[str, Any]) -> str:
+    raw = event.get("body") or "{}"
+    if event.get("isBase64Encoded") and isinstance(raw, str):
+        return base64.b64decode(raw).decode("utf-8")
+    return raw
+
+
 def query_by_issue_key(issue_key: str) -> dict[str, Any] | None:
+    """Look up the latest scanner row for `issue_key` via the GSI."""
     resp = _table.query(
-        IndexName=DYNAMODB_ISSUE_KEY_INDEX,
-        KeyConditionExpression="jira_issue_key = :k",
-        ExpressionAttributeValues={":k": issue_key},
-        Limit=1,
+        IndexName=JIRA_ISSUE_KEY_INDEX,
+        KeyConditionExpression=Key("jira_issue_key").eq(issue_key),
     )
     items = resp.get("Items") or []
-    return items[0] if items else None
+    if not items:
+        return None
+    items.sort(key=lambda r: r.get("run_date", ""), reverse=True)
+    return items[0]
 
 
 def _finding_for_app(row: dict[str, Any], app_key: str) -> dict[str, Any] | None:
-    for f in row.get("apps") or []:
-        if f.get("app") == app_key:
-            return f
+    for item in row.get("apps") or []:
+        if item.get("app") == app_key:
+            return item
     return None
 
 
 def _existing_reclaim(row: dict[str, Any], app_key: str) -> dict[str, Any] | None:
-    for r in row.get("reclaim") or []:
-        if r.get("app") == app_key:
-            return r
+    for item in row.get("reclaim") or []:
+        if item.get("app") == app_key:
+            return item
     return None
 
 
 def plan_for_app(app_key: str, row: dict[str, Any]) -> dict[str, Any]:
-    """Idempotent + P3-R5 eligibility check. Never returns "eligible" for a
-    scan status of "error" or "identity_unresolved" — only "active" apps
-    (the scan-result vocabulary) are ever revocable.
+    """Return a dry-run plan entry for one requested app (never writes).
+
+    Refuses to mark an app eligible when the scan finding is anything other
+    than "active" — so `error`, `identity_unresolved`, `not_member`, and
+    `skipped` findings are never revoked (P3-R5).
     """
     existing = _existing_reclaim(row, app_key)
     if existing and existing.get("status") == "reclaimed":
         return {"app": app_key, "outcome": "already_reclaimed"}
     finding = _finding_for_app(row, app_key)
     if not finding or finding.get("status") != "active":
-        return {"app": app_key, "outcome": "not_active_in_findings"}
-    return {"app": app_key, "outcome": "eligible"}
+        return {
+            "app": app_key,
+            "outcome": "not_active_in_findings",
+            "finding_status": finding.get("status") if finding else None,
+        }
+    return {
+        "app": app_key,
+        "outcome": "eligible",
+        "action_hint": finding.get("action_hint"),
+    }
 
 
 def validate_request(
@@ -163,9 +156,12 @@ def validate_request(
     issue_key = str(body.get("issue_key") or "").strip()
     if not issue_key:
         return _http_response(400, {"error": "issue_key is required"}), None, None
-    apps = body.get("apps")
-    if not isinstance(apps, list) or not apps:
+    raw_apps = body.get("apps")
+    if not isinstance(raw_apps, list) or not raw_apps:
         return _http_response(400, {"error": "apps must be a non-empty list"}), None, None
+    if not all(isinstance(a, str) and a.strip() for a in raw_apps):
+        return _http_response(400, {"error": "apps entries must be non-empty strings"}), None, None
+    apps = list(dict.fromkeys(a.strip().lower() for a in raw_apps))
     unknown = [a for a in apps if a not in apps_config]
     if unknown:
         return _http_response(400, {"error": f"unknown app(s): {unknown}"}), None, None
@@ -204,14 +200,7 @@ def _revoke_linear(row: dict[str, Any], write_token: str) -> dict[str, Any]:
 
 
 def _revoke_jira(row: dict[str, Any], write_token: str, apps_config: dict[str, Any]) -> dict[str, Any]:
-    """Try each configured Jira action in order; stop at the first "reclaimed".
-
-    apps.json lists ["remove_product_access", "deactivate_user"] — the
-    group-removal fallback is tried first since it works with a standard
-    scoped API token, while deactivate_user needs org-admin API access that
-    personal/non-domain-claimed Atlassian sites likely do not have. If every
-    action errors, the last action's error is returned.
-    """
+    """Try each configured Jira action in order; stop at the first "reclaimed"."""
     read_token = _fetch_secret(JIRA_READ_SECRET_NAME)
     spec = apps_config.get("jira") or {}
     group_name = spec.get("product_group") or "jira-users-buffett-dev"
@@ -269,8 +258,8 @@ def revoke_one(app_key: str, row: dict[str, Any], apps_config: dict[str, Any]) -
 
 def update_reclaim(row: dict[str, Any], results: list[dict[str, Any]], requested_by: str) -> str:
     """Merge new per-app outcomes onto the row's `reclaim` list; return the
-    row's new overall status (`reclaimed` if every active app has succeeded,
-    else `partial`).
+    row's new overall status (`reclaimed` if every active app succeeded and
+    no unresolved scan errors remain, else `partial`).
     """
     merged_by_app = {r["app"]: r for r in (row.get("reclaim") or [])}
     for res in results:
@@ -278,8 +267,11 @@ def update_reclaim(row: dict[str, Any], results: list[dict[str, Any]], requested
     merged = list(merged_by_app.values())
 
     active_apps = [a["app"] for a in row.get("apps") or [] if a.get("status") == "active"]
-    all_reclaimed = bool(active_apps) and all(
-        (merged_by_app.get(a) or {}).get("status") == "reclaimed" for a in active_apps
+    has_scan_errors = any(a.get("status") == "error" for a in row.get("apps") or [])
+    all_reclaimed = (
+        bool(active_apps)
+        and not has_scan_errors
+        and all((merged_by_app.get(a) or {}).get("status") == "reclaimed" for a in active_apps)
     )
     new_status = "reclaimed" if all_reclaimed else "partial"
 
@@ -301,13 +293,20 @@ def post_jira_comment(issue_key: str, results: list[dict[str, Any]]) -> None:
     try:
         read_token = _fetch_secret(JIRA_READ_SECRET_NAME)
         lines = [f"{r['app']}: {r.get('status', r.get('outcome'))}" for r in results]
-        add_comment(
+        status, body = add_comment(
             cloud_id=JIRA_CLOUD_ID,
             auth_email=JIRA_EMAIL,
             token=read_token,
             issue_key=issue_key,
             text="License reclaim broker results:\n" + "\n".join(lines),
         )
+        if status not in (200, 201):
+            _log({
+                "event": "broker_comment_failed",
+                "issue_key": issue_key,
+                "http_status": status,
+                "error": str(body)[:500],
+            })
     except Exception as exc:  # best-effort; never raises (mirrors scanner Slack contract)
         _log({"event": "broker_comment_failed", "issue_key": issue_key, "error": str(exc)[:500]})
 
@@ -319,13 +318,16 @@ def lambda_handler(event, context):  # noqa: ARG001
         return _http_response(405, {"error": f"method {method} not allowed"})
 
     headers = {k.lower(): v for k, v in (event.get("headers") or {}).items()}
-    if headers.get("authorization", "") != _WEBHOOK_SECRET:
+    if not hmac.compare_digest(headers.get("authorization", ""), _WEBHOOK_SECRET):
         return _http_response(401, {"error": "unauthorized"})
 
     try:
-        body = json.loads(event.get("body") or "{}")
-    except json.JSONDecodeError as exc:
+        body = json.loads(_decode_event_body(event))
+    except (json.JSONDecodeError, ValueError) as exc:
         return _http_response(400, {"error": f"invalid json: {exc}"})
+
+    if not isinstance(body, dict):
+        return _http_response(400, {"error": "json body must be an object"})
 
     apps_config = _load_apps_config()
     error_response, req, requested_apps = validate_request(body, apps_config)
